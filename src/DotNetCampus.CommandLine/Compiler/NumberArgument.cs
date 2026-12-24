@@ -4,7 +4,10 @@ using DotNetCampus.Cli.Localizations;
 
 namespace DotNetCampus.Cli.Compiler;
 
-public readonly partial record struct NumberArgument
+/// <summary>
+/// 按命令行属性的数值类型解析参数并赋值。
+/// </summary>
+public static class NumberArgument
 {
     // 普通整数优先走 TryParse 的快速路径。保留原来 decimal 支持的分组符和尾随符号。
     private const NumberStyles IntegerStyles = NumberStyles.Number & ~NumberStyles.AllowDecimalPoint;
@@ -23,12 +26,9 @@ public readonly partial record struct NumberArgument
         }
         else if (!ignoreExceptions)
         {
-            ThrowInvalidNumber(value);
+            throw new CommandLineParseValueException(Lang.Current.DotNetCampus.CommandLine.Parse.CannotConvertToNumber.ToString(value.ToString()));
         }
     }
-
-    private static void ThrowInvalidNumber(ReadOnlySpan<char> value) =>
-        throw new CommandLineParseValueException(Lang.Current.DotNetCampus.CommandLine.Parse.CannotConvertToNumber.ToString(value.ToString()));
 
     /// <summary>按 <see langword="byte"/> 解析，忽略错误时保留原值。</summary>
     public static void AssignTo(ref byte? target, ReadOnlySpan<char> value, bool ignoreExceptions = false)
