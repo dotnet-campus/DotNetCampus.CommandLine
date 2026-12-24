@@ -57,52 +57,92 @@ public class ModelBuilderGenerator : IIncrementalGenerator
         return false;
     }
 
+    /// <summary>
+    /// 普通命令对象使用栈上私有结构体 <c>__ParseState</c> 承接解析状态的最大参数属性数（选项属性与位置参数属性之和）。
+    /// </summary>
+    /// <remarks>
+    /// 未启用 <see cref="CommandAttribute.ExperimentalUseFullStackParser"/> 且参数属性总数不超过此阈值时，
+    /// 解析过程在栈上完成，避免为创建器分配堆内存及接口虚调用；超过此阈值时回退为类实例与接口解析，以避免过大的栈帧和泛型代码膨胀。
+    /// </remarks>
+    private const int MaxStackArgumentCount = 16;
+
     private string GenerateCommandObjectCreatorCode(CommandObjectGeneratingModel model)
     {
         var builder = new SourceTextBuilder(model.Namespace)
             .Using("System")
             .Using("DotNetCampus.Cli.Compiler")
-            .AddTypeDeclaration(GenerateBuilderTypeDeclarationLine(model), t => t
-                .WithSummaryComment($"""辅助 <see cref="{model.CommandObjectType.ToUsingString()}"/> 生成命令行选项、子命令或处理函数的创建。""")
-                .AddRawMembers(GenerateCommandNames(model))
-                .AddTypeDeclaration(GenerateMetadataTypeDeclarationLine(model), nt => GenerateCommandObjectMetadata(nt, model))
-                .AddRawMembers(model.OptionProperties.Select(GenerateArgumentPropertyCode))
-                .AddRawMembers(model.EnumeratePositionalArgumentExcludingSameNameOptions().Select(GenerateArgumentPropertyCode))
-                .AddRawText(GenerateBuildCode(model))
-                .AddMethodDeclaration(
-                    "public global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchLongOption(ReadOnlySpan<char> longOption, bool defaultCaseSensitive, global::DotNetCampus.Cli.CommandNamingPolicy namingPolicy)",
-                    m => GenerateMatchLongOptionCode(m, model))
-                .AddMethodDeclaration(
-                    "public global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchShortOption(ReadOnlySpan<char> shortOption, bool defaultCaseSensitive)",
-                    m => GenerateMatchShortOptionCode(m, model))
-                .AddMethodDeclaration(
-                    "public global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch MatchPositionalArguments(ReadOnlySpan<char> value, int argumentIndex)",
-                    m => GenerateMatchPositionalArgumentsCode(m, model))
-                .AddMethodDeclaration(
-                    "public void AssignPropertyValue(string propertyName, int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value)",
-                    m => m
-                        .Condition(model.OptionProperties.Count > 0 || model.PositionalArgumentProperties.Count > 0, b => b
-                            .AddBracketScope("switch (propertyIndex)", l => l
-                                .AddRawStatements(model.OptionProperties.Select(GenerateAssignPropertyValueCode))
-                                .AddRawStatements(model.EnumeratePositionalArgumentExcludingSameNameOptions().Select(GenerateAssignPropertyValueCode))))
-                        .Otherwise(b => b.AddRawStatement("// 没有可赋值的属性。"))
-                        .EndCondition())
-                .AddMethodDeclaration(
-                    $"private {model.CommandObjectType.ToUsingString()} BuildCore(global::DotNetCampus.Cli.CommandLine commandLine)",
-                    m => GenerateBuildCoreCode(m, model))
-                .AddMethodDeclaration(
-                    $"private {model.CommandObjectType.ToUsingString()} BuildDefault(global::DotNetCampus.Cli.CommandLine commandLine)",
-                    m => GenerateBuildDefaultCode(m, model))
-                .AddRawMembers(GenerateEnumParsers(model))
-            );
+            .AddTypeDeclaration(GenerateBuilderTypeDeclarationLine(model), t =>
+            {
+                var useNestedParseState = !model.UseFullStackParser
+                    && model.OptionProperties.Count + model.PositionalArgumentProperties.Count <= MaxStackArgumentCount;
+                t.WithSummaryComment($"""辅助 <see cref="{model.CommandObjectType.ToUsingString()}"/> 生成命令行选项、子命令或处理函数的创建。""")
+                    .AddRawMembers(GenerateCommandNames(model))
+                    .AddTypeDeclaration(GenerateMetadataTypeDeclarationLine(model), nt => GenerateCommandObjectMetadata(nt, model))
+                    .AddRawText(GenerateBuildCode(model, useNestedParseState))
+                    .AddMethodDeclaration(
+                        $"private static {model.CommandObjectType.ToUsingString()} BuildDefault(global::DotNetCampus.Cli.CommandLine commandLine)",
+                        m => GenerateBuildDefaultCode(m, model));
+
+                if (useNestedParseState)
+                {
+                    // 为保持公开创建器类型的 class 形态及其实例调用兼容性，将解析状态拆分为私有结构体 __ParseState；
+                    // __Create 直接在栈上创建 __ParseState 以避免堆分配，而实例方法则委托给 _state 字段。
+                    t.AddRawText("private __ParseState _state;")
+                        .AddMethodDeclaration(MatchLongSignature, m => m.AddRawStatement("return _state.MatchLongOption(longOption, defaultCaseSensitive, namingPolicy);"))
+                        .AddMethodDeclaration(MatchShortSignature, m => m.AddRawStatement("return _state.MatchShortOption(shortOption, defaultCaseSensitive);"))
+                        .AddMethodDeclaration(MatchPositionSignature, m => m.AddRawStatement("return _state.MatchPositionalArguments(value, argumentIndex);"))
+                        .AddMethodDeclaration(AssignSignature, m => m.AddRawStatement("_state.AssignPropertyValue(propertyName, propertyIndex, key, value);"))
+                        .AddTypeDeclaration("private struct __ParseState : global::DotNetCampus.Cli.Compiler.ICommandObjectBuilder",
+                            state => GenerateParserMembers(state, model, useNestedParseState: true));
+                }
+                else
+                {
+                    GenerateParserMembers(t, model, useNestedParseState: false);
+                }
+            });
         return builder.ToString();
+    }
+
+    private const string MatchLongSignature = "public global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchLongOption(ReadOnlySpan<char> longOption, bool defaultCaseSensitive, global::DotNetCampus.Cli.CommandNamingPolicy namingPolicy)";
+    private const string MatchShortSignature = "public global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchShortOption(ReadOnlySpan<char> shortOption, bool defaultCaseSensitive)";
+    private const string MatchPositionSignature = "public global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch MatchPositionalArguments(ReadOnlySpan<char> value, int argumentIndex)";
+    private const string AssignSignature = "public void AssignPropertyValue(string propertyName, int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value)";
+
+    private void GenerateParserMembers(TypeDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model, bool useNestedParseState)
+    {
+        builder
+            .AddRawMembers(model.OptionProperties.Select(GenerateArgumentPropertyCode))
+            .AddRawMembers(model.EnumeratePositionalArgumentExcludingSameNameOptions().Select(GenerateArgumentPropertyCode))
+            .AddRawText(GenerateParseCode(model, useNestedParseState))
+            .AddMethodDeclaration(
+                MatchLongSignature,
+                m => GenerateMatchLongOptionCode(m, model))
+            .AddMethodDeclaration(
+                MatchShortSignature,
+                m => GenerateMatchShortOptionCode(m, model))
+            .AddMethodDeclaration(
+                MatchPositionSignature,
+                m => GenerateMatchPositionalArgumentsCode(m, model))
+            .AddMethodDeclaration(
+                AssignSignature,
+                m => m
+                    .Condition(model.OptionProperties.Count > 0 || model.PositionalArgumentProperties.Count > 0, b => b
+                        .AddBracketScope("switch (propertyIndex)", l => l
+                            .AddRawStatements(model.OptionProperties.Select(GenerateAssignPropertyValueCode))
+                            .AddRawStatements(model.EnumeratePositionalArgumentExcludingSameNameOptions().Select(GenerateAssignPropertyValueCode))))
+                    .Otherwise(b => b.AddRawStatement("// 没有可赋值的属性。"))
+                    .EndCondition())
+            .AddMethodDeclaration(
+                $"private {model.CommandObjectType.ToUsingString()} BuildCore(global::DotNetCampus.Cli.CommandLine commandLine)",
+                m => GenerateBuildCoreCode(m, model))
+            .AddRawMembers(GenerateEnumParsers(model));
     }
 
     private static string GenerateBuilderTypeDeclarationLine(CommandObjectGeneratingModel model)
     {
         var modifier = model.IsPublic ? "public" : "internal";
         return model.UseFullStackParser
-            ? $"{modifier} partial struct {model.GetBuilderTypeName()}() : global::DotNetCampus.Cli.Compiler.ICommandObjectBuilder // 临时继承，后面要去掉"
+            ? $"{modifier} partial struct {model.GetBuilderTypeName()}() : global::DotNetCampus.Cli.Compiler.ICommandObjectBuilder"
             : $"{modifier} sealed class {model.GetBuilderTypeName()} : global::DotNetCampus.Cli.Compiler.ICommandObjectBuilder";
     }
 
@@ -128,7 +168,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
     {
         builder
             .AddMethodDeclaration("public object Build(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)", m => m
-                .AddRawStatement($"return new {model.GetGlobalBuilderTypeName()}().Build(context);"))
+                .AddRawStatement($"return {model.GetGlobalBuilderTypeName()}.__Create(context);"))
             .AddMethodDeclaration("public global::DotNetCampus.Cli.Compiler.CommandHelpMetadata? GetHelp()", m => m
                 .AddRawStatement(GenerateGetHelpReturnStatement(model)));
     }
@@ -202,7 +242,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
     private static string EscapeString(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
     private string GenerateArgumentPropertyCode(PropertyGeneratingModel model) =>
-        $"private {GetArgumentPropertyTypeName(model)} {model.PropertyName} = default;";
+        $"private {GetArgumentPropertyTypeName(model)} {model.PropertyName};";
 
     private static string GetArgumentPropertyTypeName(PropertyGeneratingModel model)
     {
@@ -227,19 +267,53 @@ public class ModelBuilderGenerator : IIncrementalGenerator
         };
     }
 
-    private static string GenerateBuildCode(CommandObjectGeneratingModel model) => $$"""
-    public {{model.CommandObjectType.ToUsingString()}} Build(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)
+    private static string GenerateBuildCode(CommandObjectGeneratingModel model, bool useNestedParseState)
     {
-        if (context.CommandLine.RawArguments.Count is 0)
-        {
-            return BuildDefault(context.CommandLine);
-        }
-    
-        var parser = new global::DotNetCampus.Cli.Utils.Parsers.CommandLineParser(context.CommandLine, this, "{{model.CommandObjectType.Name}}", {{model.GetCommandLevel()}});
-        parser.Parse().WithFallback(context);
-        return BuildCore(context.CommandLine);
+        var type = model.CommandObjectType.ToUsingString();
+        var stateType = useNestedParseState ? "__ParseState" : model.GetGlobalBuilderTypeName();
+        var receiver = useNestedParseState ? "_state" : "this";
+        return $$"""
+            /// <summary>
+            /// 供源生成器内部调用，根据命令行上下文创建 <see cref="{{type}}"/> 实例。
+            /// </summary>
+            [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+            public static {{type}} __Create(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)
+            {
+                if (context.CommandLine.RawArguments.Count is 0)
+                {
+                    return BuildDefault(context.CommandLine);
+                }
+
+                return new {{stateType}}().__BuildParsed(context);
+            }
+
+            public {{type}} Build(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)
+            {
+                if (context.CommandLine.RawArguments.Count is 0)
+                {
+                    return BuildDefault(context.CommandLine);
+                }
+
+                return {{receiver}}.__BuildParsed(context);
+            }
+            """;
     }
-    """;
+
+    private static string GenerateParseCode(CommandObjectGeneratingModel model, bool useNestedParseState)
+    {
+        var access = useNestedParseState ? "public" : "private";
+        var arguments = $"\"{model.CommandObjectType.Name}\", {model.GetCommandLevel()}";
+        var parse = useNestedParseState || model.UseFullStackParser
+            ? $"global::DotNetCampus.Cli.Utils.Parsers.CommandLineParser.ParseGenerated(context.CommandLine, ref this, {arguments})"
+            : $"new global::DotNetCampus.Cli.Utils.Parsers.CommandLineParser(context.CommandLine, this, {arguments}).Parse()";
+        return $$"""
+            {{access}} {{model.CommandObjectType.ToUsingString()}} __BuildParsed(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)
+            {
+                {{parse}}.WithFallback(context);
+                return BuildCore(context.CommandLine);
+            }
+            """;
+    }
 
     private void GenerateMatchLongOptionCode(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
     {

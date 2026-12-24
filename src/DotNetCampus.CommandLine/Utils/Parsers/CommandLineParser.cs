@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+using System.ComponentModel;
 using DotNetCampus.Cli.Compiler;
 using DotNetCampus.Cli.Exceptions;
 using Cat = DotNetCampus.Cli.Utils.Parsers.CommandArgumentType;
@@ -11,7 +11,7 @@ namespace DotNetCampus.Cli.Utils.Parsers;
 public readonly ref struct CommandLineParser
 {
     private readonly CommandLine _commandLine;
-    private readonly ICommandObjectBuilder _builder;
+    private readonly ICommandObjectBuilder? _builder;
     private readonly string _commandObjectName;
     private readonly int _commandCount;
     private readonly bool _caseSensitive;
@@ -25,9 +25,14 @@ public readonly ref struct CommandLineParser
     /// <param name="commandObjectName">正在解析此参数的命令对象的名称。</param>
     /// <param name="commandCount">主命令/子命令/多级子命令的数量。在解析时，要跳过这些命令。</param>
     public CommandLineParser(CommandLine commandLine, ICommandObjectBuilder builder, string commandObjectName, int commandCount)
+        : this(commandLine, commandObjectName, commandCount)
+    {
+        _builder = builder;
+    }
+
+    private CommandLineParser(CommandLine commandLine, string commandObjectName, int commandCount)
     {
         _commandLine = commandLine;
-        _builder = builder;
         _commandObjectName = commandObjectName;
         _commandCount = commandCount;
         var isUrl = commandLine.MatchedUrlScheme is not null;
@@ -98,6 +103,29 @@ public readonly ref struct CommandLineParser
     /// <returns>命令行参数解析结果。</returns>
     public CommandLineParsingResult Parse()
     {
+        var builder = _builder!;
+        return ParseCore(ref builder);
+    }
+
+    /// <summary>
+    /// 供源生成器调用。按引用向结构体命令对象创建器写入解析结果，避免装箱以及在值拷贝上赋值。
+    /// </summary>
+    /// <typeparam name="TBuilder">实现 <see cref="ICommandObjectBuilder"/> 的结构体命令对象创建器类型。</typeparam>
+    /// <param name="commandLine">要解析的命令行参数。</param>
+    /// <param name="builder">配合此解析器使用，用于接收解析结果并构造命令对象的创建器。</param>
+    /// <param name="commandObjectName">正在解析此参数的命令对象的名称。</param>
+    /// <param name="commandCount">主命令/子命令/多级子命令的数量。在解析时，要跳过这些命令。</param>
+    /// <returns>命令行参数解析结果。</returns>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static CommandLineParsingResult ParseGenerated<TBuilder>(CommandLine commandLine, ref TBuilder builder, string commandObjectName, int commandCount)
+        where TBuilder : struct, ICommandObjectBuilder
+    {
+        return new CommandLineParser(commandLine, commandObjectName, commandCount).ParseCore(ref builder);
+    }
+
+    private CommandLineParsingResult ParseCore<TBuilder>(ref TBuilder builder)
+        where TBuilder : ICommandObjectBuilder
+    {
         var result = CommandLineParsingResult.Success;
         var arguments = _commandLine.CommandLineArguments;
         var currentOption = OptionValueMatch.NotMatch;
@@ -122,11 +150,11 @@ public readonly ref struct CommandLineParser
                     // 如果当前是一个选项，则记录下来，供后面解析选项值时使用。
                     var optionMatch = state switch
                     {
-                        Cat.LongOption => MatchLongOption(optionName, _caseSensitive, _namingPolicy),
-                        Cat.ShortOption => MatchShortOption(optionName, _caseSensitive),
-                        _ => MatchLongOption(optionName, _caseSensitive, _namingPolicy) switch
+                        Cat.LongOption => builder.MatchLongOption(optionName, _caseSensitive, _namingPolicy),
+                        Cat.ShortOption => builder.MatchShortOption(optionName, _caseSensitive),
+                        _ => builder.MatchLongOption(optionName, _caseSensitive, _namingPolicy) switch
                         {
-                            { ValueType: OptionValueType.NotExist } => MatchShortOption(optionName, _caseSensitive),
+                            { ValueType: OptionValueType.NotExist } => builder.MatchShortOption(optionName, _caseSensitive),
                             var t => t,
                         },
                     };
@@ -140,14 +168,14 @@ public readonly ref struct CommandLineParser
                     if (optionMatch.ValueType is OptionValueType.Boolean)
                     {
                         // 布尔选项必须立即赋值，因为后面是不一定需要跟值的。
-                        result = AssignOptionValue(optionMatch, []).Combine(result, UnknownArgumentsHandling);
+                        result = AssignOptionValue(ref builder, optionMatch, []).Combine(result, UnknownArgumentsHandling);
                     }
                     currentOption = optionMatch;
                     break;
                 }
                 case Cat.OptionValue:
                 {
-                    result = AssignOptionValue(currentOption, value).Combine(result, UnknownArgumentsHandling);
+                    result = AssignOptionValue(ref builder, currentOption, value).Combine(result, UnknownArgumentsHandling);
                     if (currentOption.ValueType is not OptionValueType.List)
                     {
                         // 如果不是集合，那么此选项已经结束。
@@ -158,7 +186,7 @@ public readonly ref struct CommandLineParser
                 }
                 case Cat.PositionalArgument or Cat.PostPositionalArgument:
                 {
-                    var positionalArgumentMatch = MatchPositionalArguments(value, currentPositionArgumentIndex);
+                    var positionalArgumentMatch = builder.MatchPositionalArguments(value, currentPositionArgumentIndex);
                     if (positionalArgumentMatch.ValueType is PositionalArgumentValueType.NotExist)
                     {
                         // 如果位置参数不存在，则报告错误。
@@ -168,7 +196,7 @@ public readonly ref struct CommandLineParser
                     currentPositionArgumentIndex++;
                     if (positionalArgumentMatch.ValueType is not PositionalArgumentValueType.NotExist)
                     {
-                        AssignPositionalArgumentValue(positionalArgumentMatch, value);
+                        builder.AssignPropertyValue(positionalArgumentMatch.PropertyName, positionalArgumentMatch.PropertyIndex, [], value);
                     }
                     break;
                 }
@@ -176,11 +204,11 @@ public readonly ref struct CommandLineParser
                 {
                     var optionMatch = state switch
                     {
-                        Cat.LongOptionWithValue => MatchLongOption(optionName, _caseSensitive, _namingPolicy),
-                        Cat.ShortOptionWithValue => MatchShortOption(optionName, _caseSensitive),
-                        _ => MatchLongOption(optionName, _caseSensitive, _namingPolicy) switch
+                        Cat.LongOptionWithValue => builder.MatchLongOption(optionName, _caseSensitive, _namingPolicy),
+                        Cat.ShortOptionWithValue => builder.MatchShortOption(optionName, _caseSensitive),
+                        _ => builder.MatchLongOption(optionName, _caseSensitive, _namingPolicy) switch
                         {
-                            { ValueType: OptionValueType.NotExist } => MatchShortOption(optionName, _caseSensitive),
+                            { ValueType: OptionValueType.NotExist } => builder.MatchShortOption(optionName, _caseSensitive),
                             var t => t,
                         },
                     };
@@ -192,7 +220,7 @@ public readonly ref struct CommandLineParser
                     }
                     else
                     {
-                        result = AssignOptionValue(optionMatch, value).Combine(result, UnknownArgumentsHandling);
+                        result = AssignOptionValue(ref builder, optionMatch, value).Combine(result, UnknownArgumentsHandling);
                     }
                     break;
                 }
@@ -209,14 +237,14 @@ public readonly ref struct CommandLineParser
                     if (SupportsMultiCharShortOption)
                     {
                         // 如果支持多字符短选项，则优先作为多字符短选项处理。
-                        var optionMatch = MatchShortOption(name, _caseSensitive);
+                        var optionMatch = builder.MatchShortOption(name, _caseSensitive);
                         if (optionMatch.ValueType is not OptionValueType.NotExist)
                         {
                             // 多字符短选项存在，则作为多字符短选项处理。
                             if (optionMatch.ValueType is OptionValueType.Boolean)
                             {
                                 // 布尔选项必须立即赋值，因为后面是不一定需要跟值的。
-                                result = AssignOptionValue(optionMatch, []).Combine(result, UnknownArgumentsHandling);
+                                result = AssignOptionValue(ref builder, optionMatch, []).Combine(result, UnknownArgumentsHandling);
                             }
                             // 短选项已经无歧义地确定为了正常短选项了。
                             lastState = Cat.ShortOption;
@@ -234,7 +262,7 @@ public readonly ref struct CommandLineParser
                     }
                     var first = name[..1];
                     var others = name[1..];
-                    var firstOptionMatch = MatchShortOption(first, _caseSensitive);
+                    var firstOptionMatch = builder.MatchShortOption(first, _caseSensitive);
                     if (SupportsShortOptionCombination && firstOptionMatch.ValueType is OptionValueType.Boolean)
                     {
                         // 第一个字符是布尔选项，则可能是组合，也可能跟值。
@@ -242,19 +270,19 @@ public readonly ref struct CommandLineParser
                         // 后面是一个布尔值。
                         if (parsedBoolean is { } @bool)
                         {
-                            result = AssignOptionValue(firstOptionMatch, @bool.ToBooleanSpan()).Combine(result, UnknownArgumentsHandling);
+                            result = AssignOptionValue(ref builder, firstOptionMatch, @bool.ToBooleanSpan()).Combine(result, UnknownArgumentsHandling);
                             break;
                         }
                         // 后面不是布尔值。而由于第一个是布尔值，所以后面必须全是布尔值才能组合。
-                        AssignOptionValue(firstOptionMatch, []);
+                        AssignOptionValue(ref builder, firstOptionMatch, []);
                         for (var i = 0; i < others.Length; i++)
                         {
                             var n = others.Slice(i, 1);
-                            var optionMatch = MatchShortOption(n, _caseSensitive);
+                            var optionMatch = builder.MatchShortOption(n, _caseSensitive);
                             if (optionMatch.ValueType is OptionValueType.Boolean)
                             {
                                 // 仍是布尔选项，继续赋值。
-                                AssignOptionValue(optionMatch, []);
+                                AssignOptionValue(ref builder, optionMatch, []);
                             }
                             else if (optionMatch.ValueType is OptionValueType.NotExist)
                             {
@@ -277,7 +305,7 @@ public readonly ref struct CommandLineParser
                     if (SupportsShortOptionValueWithoutSeparator && firstOptionMatch.ValueType is not OptionValueType.Boolean and not OptionValueType.NotExist)
                     {
                         // 第一个字符不是布尔选项，则不允许组合，后面只可能是值（无分隔符带值的短选项）。
-                        result = AssignOptionValue(firstOptionMatch, others).Combine(result, UnknownArgumentsHandling);
+                        result = AssignOptionValue(ref builder, firstOptionMatch, others).Combine(result, UnknownArgumentsHandling);
                         break;
                     }
                     // 能进到这里，说明短选项的上述三种情况都不满足，应该报告错误。
@@ -295,10 +323,13 @@ public readonly ref struct CommandLineParser
     /// <summary>
     /// 配合源生成器生成的匹配结果，将选项值赋值给指定索引处的属性。
     /// </summary>
+    /// <typeparam name="TBuilder">实现 <see cref="ICommandObjectBuilder"/> 的命令对象创建器类型。</typeparam>
+    /// <param name="builder">接收解析结果的命令对象创建器。</param>
     /// <param name="match">源生成器生成的匹配结果。</param>
     /// <param name="value">选项值。</param>
     /// <returns>命令行参数解析结果。</returns>
-    private CommandLineParsingResult AssignOptionValue(OptionValueMatch match, ReadOnlySpan<char> value)
+    private CommandLineParsingResult AssignOptionValue<TBuilder>(ref TBuilder builder, OptionValueMatch match, ReadOnlySpan<char> value)
+        where TBuilder : ICommandObjectBuilder
     {
         var result = CommandLineParsingResult.Success;
         switch (match.ValueType)
@@ -306,7 +337,7 @@ public readonly ref struct CommandLineParser
             // 普通值
             case OptionValueType.Normal:
             {
-                AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value);
+                builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value);
                 break;
             }
             // 布尔值
@@ -316,7 +347,7 @@ public readonly ref struct CommandLineParser
                 if (booleanValue is { } @bool)
                 {
                     var finalValue = @bool.ToBooleanSpan();
-                    AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], finalValue);
+                    builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], finalValue);
                 }
                 else
                 {
@@ -334,13 +365,13 @@ public readonly ref struct CommandLineParser
                     if (index < 0)
                     {
                         // 剩余部分没有分隔符，全部作为一个值。
-                        AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value[start..]);
+                        builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value[start..]);
                         break;
                     }
                     if (index > 0)
                     {
                         // 截取分隔符前的部分作为一个值。
-                        AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value.Slice(start, index));
+                        builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value.Slice(start, index));
                     }
                     // 跳过分隔符，继续处理后续部分。
                     start += index + 1;
@@ -358,14 +389,14 @@ public readonly ref struct CommandLineParser
                     {
                         // 剩余部分没有分隔符，全部作为一个值。
                         result = SplitKeyValue(value[start..], out var k, out var v).Combine(result, UnknownArgumentsHandling);
-                        AssignPropertyValue(match.PropertyName, match.PropertyIndex, k, v);
+                        builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, k, v);
                         break;
                     }
                     if (index > 0)
                     {
                         // 截取分隔符前的部分作为一个值。
                         result = SplitKeyValue(value.Slice(start, index), out var k, out var v).Combine(result, UnknownArgumentsHandling);
-                        AssignPropertyValue(match.PropertyName, match.PropertyIndex, k, v);
+                        builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, k, v);
                     }
                     // 跳过分隔符，继续处理后续部分。
                     start += index + 1;
@@ -384,11 +415,6 @@ public readonly ref struct CommandLineParser
             }
         }
         return result;
-    }
-
-    private void AssignPositionalArgumentValue(PositionalArgumentValueMatch match, ReadOnlySpan<char> value)
-    {
-        AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value);
     }
 
     private CommandLineParsingResult SplitKeyValue(ReadOnlySpan<char> item,
@@ -427,30 +453,6 @@ public readonly ref struct CommandLineParser
             return false;
         }
         return null;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private OptionValueMatch MatchLongOption(ReadOnlySpan<char> optionName, bool caseSensitive, CommandNamingPolicy namingPolicy)
-    {
-        return _builder.MatchLongOption(optionName, caseSensitive, namingPolicy);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private OptionValueMatch MatchShortOption(ReadOnlySpan<char> optionName, bool caseSensitive)
-    {
-        return _builder.MatchShortOption(optionName, caseSensitive);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private PositionalArgumentValueMatch MatchPositionalArguments(ReadOnlySpan<char> value, int positionIndex)
-    {
-        return _builder.MatchPositionalArguments(value, positionIndex);
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void AssignPropertyValue(string propertyName, int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value)
-    {
-        _builder.AssignPropertyValue(propertyName, propertyIndex, key, value);
     }
 }
 
