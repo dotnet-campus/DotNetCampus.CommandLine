@@ -12,7 +12,7 @@ DotNetCampus.CommandLine.Help.HelpDescription = "Show help information"
 # Parse - Value conversion errors
 DotNetCampus.CommandLine.Parse.CannotConvertToNumber = "Cannot convert \"{value:string}\" to a number."
 DotNetCampus.CommandLine.Parse.CannotConvertToChar = "Cannot convert \"{value:string}\" to a character because its length is not 1."
-DotNetCampus.CommandLine.Parse.DictionaryCannotConvertToKeyValuePair = "The dictionary contains more than one element and cannot be converted to a KeyValuePair."
+DotNetCampus.CommandLine.Parse.DictionaryCannotConvertToKeyValuePair = "The argument contains multiple different keys and cannot be converted to a single KeyValuePair."
 DotNetCampus.CommandLine.Parse.PropertyAssignmentNotSupported = "Command line property assignment is not supported."
 
 # Parse - Parsing diagnostic errors

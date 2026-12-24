@@ -97,7 +97,7 @@ public readonly record struct ErrorArgument
     }
 
     /// <summary>
-    /// 将解析到的值转换为字符串。
+    /// 当属性类型不受支持时，始终抛出 <see cref="CommandLineParseValueException"/>。
     /// </summary>
     [DoesNotReturn]
     public object ToUnknown()

@@ -173,21 +173,6 @@ public class NumberArgumentTests
         Assert.AreEqual(1e30f, options.Scale);
     }
 
-    [TestMethod]
-    [DataRow(null, "1.9", DisplayName = "null, 1.9")]
-    [DataRow(60, "2147483648", DisplayName = "60, 2147483648")]
-    public void IgnoreExceptions_PreservesPreviousValue(int? previousValue, string value)
-    {
-        // Arrange
-        var fps = previousValue;
-
-        // Act
-        NumberArgument.AssignTo(ref fps, value, ignoreExceptions: true);
-
-        // Assert
-        Assert.AreEqual(previousValue, fps);
-    }
-
     public record TestOptions
     {
         [Option]

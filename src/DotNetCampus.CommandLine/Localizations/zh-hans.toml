@@ -12,7 +12,7 @@ DotNetCampus.CommandLine.Help.HelpDescription = "显示帮助信息"
 # Parse - Value conversion errors
 DotNetCampus.CommandLine.Parse.CannotConvertToNumber = "无法将 \"{value:string}\" 转换为数值。"
 DotNetCampus.CommandLine.Parse.CannotConvertToChar = "无法将 \"{value:string}\" 转换为字符，因为它的长度不为 1。"
-DotNetCampus.CommandLine.Parse.DictionaryCannotConvertToKeyValuePair = "字典包含多个元素，无法转换为 KeyValuePair。"
+DotNetCampus.CommandLine.Parse.DictionaryCannotConvertToKeyValuePair = "参数包含多个不同的键，无法转换为单个 KeyValuePair。"
 DotNetCampus.CommandLine.Parse.PropertyAssignmentNotSupported = "命令行属性赋值不受支持。"
 
 # Parse - Parsing diagnostic errors

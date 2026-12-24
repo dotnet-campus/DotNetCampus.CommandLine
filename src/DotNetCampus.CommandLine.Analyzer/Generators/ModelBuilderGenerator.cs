@@ -589,7 +589,7 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
         var name = model.PropertyName;
         return toTarget switch
         {
-            "Char" => $"{name}.ToChar()",
+            "char" => $"{name}.ToChar()",
             "KeyValuePair" => $"{name}?.ToKeyValuePair()",
             "Array" => $"{name}?.ToArray()",
             "ReadOnlyCollection" => $"{name}?.AsReadOnly()",

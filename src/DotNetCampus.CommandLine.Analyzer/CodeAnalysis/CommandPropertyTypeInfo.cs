@@ -66,23 +66,17 @@ internal record CommandPropertyTypeInfo
 
         return Kind switch
         {
-            CommandValueKind.Boolean => TypeSymbol.ToDisplayString(SimpleDeclarationNameFormat),
-            CommandValueKind.Number => TypeSymbol.ToDisplayString(SimpleDeclarationNameFormat),
-            CommandValueKind.Enum => "Enum",
-            CommandValueKind.String => TypeSymbol.ToDisplayString(SimpleDeclarationNameFormat),
             CommandValueKind.List => AllowedListTypeNames.TryGetValue(GetSimpleName(), out var list)
                 ? list
                 : "List",
             CommandValueKind.Dictionary => AllowedDictionaryTypeNames.TryGetValue(GetSimpleName(), out var dict)
                 ? dict
                 : "Dictionary",
-            _ => "Unknown",
+            CommandValueKind.Unknown => "Unknown",
+            _ => GetSimpleName(),
         };
     }
 
-    /// <summary>
-    /// 允许的单泛型类型名称。
-    /// </summary>
     /// <summary>
     /// 允许的单泛型类型名称。
     /// </summary>
@@ -138,13 +132,6 @@ internal record CommandPropertyTypeInfo
         genericsOptions: SymbolDisplayGenericsOptions.None,
         kindOptions: SymbolDisplayKindOptions.None,
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes
-    );
-
-    private static readonly SymbolDisplayFormat SimpleDeclarationNameFormat = new SymbolDisplayFormat(
-        globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
-        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameOnly,
-        genericsOptions: SymbolDisplayGenericsOptions.None,
-        kindOptions: SymbolDisplayKindOptions.None
     );
 
     /// <summary>
