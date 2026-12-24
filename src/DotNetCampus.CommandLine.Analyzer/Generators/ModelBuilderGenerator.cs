@@ -58,12 +58,8 @@ public class ModelBuilderGenerator : IIncrementalGenerator
     }
 
     /// <summary>
-    /// 普通命令对象使用栈上私有结构体 <c>__ParseState</c> 承接解析状态的最大参数属性数（选项属性与位置参数属性之和）。
+    /// 普通命令对象启用嵌套栈上解析状态（<c>__ParseState</c>）的最大参数属性数（选项属性与位置参数属性之和）。
     /// </summary>
-    /// <remarks>
-    /// 未启用 <see cref="CommandAttribute.ExperimentalUseFullStackParser"/> 且参数属性总数不超过此阈值时，
-    /// 解析过程在栈上完成，避免为创建器分配堆内存及接口虚调用；超过此阈值时回退为类实例与接口解析，以避免过大的栈帧和泛型代码膨胀。
-    /// </remarks>
     private const int MaxStackArgumentCount = 16;
 
     private string GenerateCommandObjectCreatorCode(CommandObjectGeneratingModel model)
@@ -73,6 +69,11 @@ public class ModelBuilderGenerator : IIncrementalGenerator
             .Using("DotNetCampus.Cli.Compiler")
             .AddTypeDeclaration(GenerateBuilderTypeDeclarationLine(model), t =>
             {
+                // 未显式启用 ExperimentalUseFullStackParser 的普通命令对象：
+                // - 参数属性数不超过 MaxStackArgumentCount 时，将解析字段下沉到私有结构体 __ParseState，
+                //   由 __Create 直接创建局部解析状态并配合泛型解析器完成解析，避免创建器的堆分配与接口分派；
+                // - 超过阈值时继续将字段留在外层 class 上并共享接口解析路径，避免大栈帧和额外的泛型特化；
+                // - 外层创建器始终保留 class 形态，以兼容既有的公开类型签名及通过实例调用 Build / ICommandObjectBuilder 的用法。
                 var useNestedParseState = !model.UseFullStackParser
                     && model.OptionProperties.Count + model.PositionalArgumentProperties.Count <= MaxStackArgumentCount;
                 t.WithSummaryComment($"""辅助 <see cref="{model.CommandObjectType.ToUsingString()}"/> 生成命令行选项、子命令或处理函数的创建。""")
@@ -81,12 +82,14 @@ public class ModelBuilderGenerator : IIncrementalGenerator
                     .AddRawText(GenerateBuildCode(model, useNestedParseState))
                     .AddMethodDeclaration(
                         $"private static {model.CommandObjectType.ToUsingString()} BuildDefault(global::DotNetCampus.Cli.CommandLine commandLine)",
-                        m => GenerateBuildDefaultCode(m, model));
+                        m =>
+                        {
+                            m.WithSummaryComment("按空参数规则创建默认命令对象，或在存在必填参数时报告错误。");
+                            GenerateBuildDefaultCode(m, model);
+                        });
 
                 if (useNestedParseState)
                 {
-                    // 为保持公开创建器类型的 class 形态及其实例调用兼容性，将解析状态拆分为私有结构体 __ParseState；
-                    // __Create 直接在栈上创建 __ParseState 以避免堆分配，而实例方法则委托给 _state 字段。
                     t.AddRawText("private __ParseState _state;")
                         .AddMethodDeclaration(MatchLongSignature, m => m.AddRawStatement("return _state.MatchLongOption(longOption, defaultCaseSensitive, namingPolicy);"))
                         .AddMethodDeclaration(MatchShortSignature, m => m.AddRawStatement("return _state.MatchShortOption(shortOption, defaultCaseSensitive);"))
@@ -134,7 +137,11 @@ public class ModelBuilderGenerator : IIncrementalGenerator
                     .EndCondition())
             .AddMethodDeclaration(
                 $"private {model.CommandObjectType.ToUsingString()} BuildCore(global::DotNetCampus.Cli.CommandLine commandLine)",
-                m => GenerateBuildCoreCode(m, model))
+                m =>
+                {
+                    m.WithSummaryComment("将当前已解析的字段状态转换为最终命令对象实例。");
+                    GenerateBuildCoreCode(m, model);
+                })
             .AddRawMembers(GenerateEnumParsers(model));
     }
 
@@ -267,6 +274,20 @@ public class ModelBuilderGenerator : IIncrementalGenerator
         };
     }
 
+    /// <summary>
+    /// 生成命令对象的创建入口代码。
+    /// </summary>
+    /// <remarks>
+    /// 生成的创建方法按职责与解析状态依赖划分如下：
+    /// <list type="bullet">
+    /// <item><c>__Create</c>：静态创建入口，供拦截器和 <c>Metadata</c> 调用。不依赖已有解析状态，每次创建独立状态，空参数时跳过创建器实例化。</item>
+    /// <item><c>Build</c>：实例创建入口。非空参数时沿用当前创建器实例通过 <c>ICommandObjectBuilder</c> 已写入的解析状态。</item>
+    /// <item><c>__BuildParsed</c>：执行非空参数解析、处理解析错误，并调用 <c>BuildCore</c> 创建命令对象（依赖当前解析状态）。</item>
+    /// <item><c>BuildCore</c>：将已经解析好的字段转换为最终命令对象（依赖当前解析状态）。</item>
+    /// <item><c>BuildDefault</c>：按空参数规则创建默认命令对象，或报告缺少必填参数的错误（不依赖解析状态）。</item>
+    /// </list>
+    /// 静态入口和实例入口共用非空参数解析逻辑，但解析状态的来源不同。
+    /// </remarks>
     private static string GenerateBuildCode(CommandObjectGeneratingModel model, bool useNestedParseState)
     {
         var type = model.CommandObjectType.ToUsingString();
@@ -274,7 +295,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
         var receiver = useNestedParseState ? "_state" : "this";
         return $$"""
             /// <summary>
-            /// 供源生成器内部调用，根据命令行上下文创建 <see cref="{{type}}"/> 实例。
+            /// 根据命令行上下文从头创建新的 <see cref="{{type}}"/> 实例。
             /// </summary>
             [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
             public static {{type}} __Create(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)
@@ -287,6 +308,9 @@ public class ModelBuilderGenerator : IIncrementalGenerator
                 return new {{stateType}}().__BuildParsed(context);
             }
 
+            /// <summary>
+            /// 使用当前创建器实例根据命令行上下文构建 <see cref="{{type}}"/> 实例。
+            /// </summary>
             public {{type}} Build(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)
             {
                 if (context.CommandLine.RawArguments.Count is 0)
@@ -307,6 +331,9 @@ public class ModelBuilderGenerator : IIncrementalGenerator
             ? $"global::DotNetCampus.Cli.Utils.Parsers.CommandLineParser.ParseGenerated(context.CommandLine, ref this, {arguments})"
             : $"new global::DotNetCampus.Cli.Utils.Parsers.CommandLineParser(context.CommandLine, this, {arguments}).Parse()";
         return $$"""
+            /// <summary>
+            /// 执行命令行参数解析，并基于解析结果创建 <see cref="{{model.CommandObjectType.ToUsingString()}}"/> 实例。
+            /// </summary>
             {{access}} {{model.CommandObjectType.ToUsingString()}} __BuildParsed(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)
             {
                 {{parse}}.WithFallback(context);

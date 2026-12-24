@@ -123,6 +123,17 @@ public readonly ref struct CommandLineParser
         return new CommandLineParser(commandLine, commandObjectName, commandCount).ParseCore(ref builder);
     }
 
+    /// <summary>
+    /// 执行命令行参数解析的核心状态机，并将解析结果写入指定的命令对象创建器。
+    /// </summary>
+    /// <typeparam name="TBuilder">实现 <see cref="ICommandObjectBuilder"/> 的命令对象创建器类型。</typeparam>
+    /// <param name="builder">按引用传递的命令对象创建器，用于承接解析过程中写入的字段状态。</param>
+    /// <returns>命令行参数解析结果。</returns>
+    /// <remarks>
+    /// 整个解析调用链（包括 <see cref="AssignOptionValue{TBuilder}"/>）必须全程以 <see langword="ref"/> 传递 <paramref name="builder"/>：
+    /// 当 <typeparamref name="TBuilder"/> 为结构体（如源生成器生成的栈上解析状态或全栈创建器）时，按值传递会导致对结构体字段的赋值落在临时副本上，无法写回原实例；
+    /// 通过接口引用传递则会触发装箱并重新引入堆分配与虚调用。
+    /// </remarks>
     private CommandLineParsingResult ParseCore<TBuilder>(ref TBuilder builder)
         where TBuilder : ICommandObjectBuilder
     {
