@@ -552,59 +552,40 @@ void Assign(int propertyIndex, ReadOnlySpan<char> value, string? originalValue)
 
 源代码生成器实现提供了极高的命令行解析性能。
 
-解析空白命令行参数：
+### JIT
 
-| Method                        |         Mean |      Error |     StdDev |   Gen0 | Allocated |
-| ----------------------------- | -----------: | ---------: | ---------: | -----: | --------: |
-| 'parse [] -v=4.1 -p=flexible' |     27.25 ns |   0.485 ns |   0.454 ns | 0.0143 |     240 B |
-| 'parse [] -v=4.1 -p=dotnet'   |     27.35 ns |   0.471 ns |   0.440 ns | 0.0143 |     240 B |
-| 'parse [] -v=4.0 -p=flexible' |     97.16 ns |   0.708 ns |   0.628 ns | 0.0134 |     224 B |
-| 'parse [] -v=4.0 -p=dotnet'   |     95.90 ns |   0.889 ns |   0.742 ns | 0.0134 |     224 B |
-| 'parse [] -v=3.x -p=parser'   |     49.73 ns |   0.931 ns |   0.870 ns | 0.0239 |     400 B |
-| 'parse [] -v=3.x -p=runtime'  | 19,304.17 ns | 194.337 ns | 162.280 ns | 0.4272 |    7265 B |
+| 库 / 版本                 |      空参数 |        整数 |     混合参数 | 混合参数分配 |
+| ------------------------- | ----------: | ----------: | -----------: | -----------: |
+| 3.3.1（反射）             | 10,107.3 ns |  5,303.5 ns |   5,533.4 ns |      4,384 B |
+| 3.3.1（手写）             |     28.0 ns |    115.3 ns |     202.6 ns |      1,120 B |
+| 4.0.1-alpha.1             |     15.5 ns |    151.4 ns |     273.6 ns |      1,464 B |
+| 4.2.1                     |      9.8 ns |     76.2 ns |     132.8 ns |        224 B |
+| **4.3**                   |  **7.4 ns** | **62.1 ns** | **112.1 ns** |    **120 B** |
+| ConsoleAppFramework 5.8.1 |      8.4 ns |     16.9 ns |      20.7 ns |          0 B |
+| CommandLineParser 2.9.1   | 17,653.5 ns |  7,242.4 ns |   8,919.2 ns |     29,297 B |
+| System.CommandLine 3.0.1  |    397.3 ns |    679.9 ns |     949.8 ns |      3,672 B |
 
-解析 GNU 风格命令行参数：
+### NativeAOT
 
-```bash
-test DotNetCampus.CommandLine.Performance.dll DotNetCampus.CommandLine.Sample.dll DotNetCampus.CommandLine.Test.dll -c 20 --test-name BenchmarkTest --detail-level High --debug
-```
-
-| Method                           | Runtime       |         Mean |       Error |      StdDev |   Gen0 | Allocated |
-| -------------------------------- | ------------- | -----------: | ----------: | ----------: | -----: | --------: |
-| 'parse [GNU] -v=4.1 -p=flexible' | .NET 10.0     |     355.9 ns |     4.89 ns |     4.58 ns | 0.0548 |     920 B |
-| 'parse [GNU] -v=4.1 -p=gnu'      | .NET 10.0     |     339.7 ns |     6.81 ns |     7.57 ns | 0.0548 |     920 B |
-| 'parse [GNU] -v=4.0 -p=flexible' | .NET 10.0     |     945.9 ns |    14.87 ns |    13.19 ns | 0.1583 |    2656 B |
-| 'parse [GNU] -v=4.0 -p=gnu'      | .NET 10.0     |     882.1 ns |    11.30 ns |    10.57 ns | 0.1631 |    2736 B |
-| 'parse [GNU] -v=3.x -p=parser'   | .NET 10.0     |     495.7 ns |     9.26 ns |     9.09 ns | 0.1040 |    1752 B |
-| 'parse [GNU] -v=3.x -p=runtime'  | .NET 10.0     |  18,025.5 ns |   194.73 ns |   162.61 ns | 0.4883 |    8730 B |
-| 'NuGet: ConsoleAppFramework'     | .NET 10.0     |     134.1 ns |     2.70 ns |     2.65 ns | 0.0215 |     360 B |
-| 'NuGet: CommandLineParser'       | .NET 10.0     | 177,520.8 ns | 2,225.66 ns | 1,737.65 ns | 3.9063 |   68895 B |
-| 'NuGet: System.CommandLine'      | .NET 10.0     |  66,581.6 ns | 1,323.17 ns | 3,245.76 ns | 1.0986 |   18505 B |
-| 'parse [GNU] -v=4.1 -p=flexible' | NativeAOT 9.0 |     624.3 ns |     7.06 ns |     6.60 ns | 0.0505 |     856 B |
-| 'parse [GNU] -v=4.1 -p=gnu'      | NativeAOT 9.0 |     600.3 ns |     6.72 ns |     6.28 ns | 0.0505 |     856 B |
-| 'parse [GNU] -v=4.0 -p=flexible' | NativeAOT 9.0 |   1,395.6 ns |    20.43 ns |    19.11 ns | 0.1507 |    2529 B |
-| 'parse [GNU] -v=4.0 -p=gnu'      | NativeAOT 9.0 |   1,438.1 ns |    19.84 ns |    18.55 ns | 0.1545 |    2609 B |
-| 'parse [GNU] -v=3.x -p=parser'   | NativeAOT 9.0 |     720.8 ns |     7.47 ns |     6.99 ns | 0.1030 |    1737 B |
-| 'parse [GNU] -v=3.x -p=runtime'  | NativeAOT 9.0 |           NA |          NA |          NA |     NA |        NA |
-| 'NuGet: ConsoleAppFramework'     | NativeAOT 9.0 |     195.3 ns |     3.76 ns |     3.69 ns | 0.0234 |     392 B |
-| 'NuGet: CommandLineParser'       | NativeAOT 9.0 |           NA |          NA |          NA |     NA |        NA |
-| 'NuGet: System.CommandLine'      | NativeAOT 9.0 |           NA |          NA |          NA |     NA |        NA |
+| 库 / 版本                 |      空参数 |         整数 |     混合参数 | 混合参数分配 |
+| ------------------------- | ----------: | -----------: | -----------: | -----------: |
+| 3.3.1（手写）             |     35.8 ns |     148.1 ns |     237.3 ns |      1,104 B |
+| 4.0.1-alpha.1             |     28.9 ns |     199.2 ns |     349.4 ns |      1,384 B |
+| 4.2.1                     |     28.0 ns |     123.7 ns |     197.2 ns |        224 B |
+| **4.3**                   | **25.9 ns** | **102.1 ns** | **157.7 ns** |    **120 B** |
+| ConsoleAppFramework 5.8.1 |      9.4 ns |      17.0 ns |      18.1 ns |          0 B |
+| System.CommandLine 3.0.1  |    580.8 ns |     888.9 ns |   1,180.8 ns |      3,672 B |
 
 其中：
 
-1. `parse` 表示调用的是 `CommandLine.Parse` 方法
-1. `handle` 表示调用的是 `CommandLine.AddHandler` 方法
-1. 中括号 `[Xxx]` 表示传入的命令行参数的风格
-1. `--flexible` `--gnu` 等表示解析传入命令行时所使用的解析器风格（相匹配时效率最高）
-1. `-v=3.x -p=parser` 表示旧版本手工编写解析器并传入时的性能（性能最好，不过旧版本支持的命令行规范较少，很多合法的命令写法并不支持）
-1. `-v=3.x -p=runtime` 表示旧版本使用默认的反射解析器时的性能
-1. `-v=4.0 -p=dotnet` 表示数月前的 4.0 预览版的性能
-1. `-v=4.1 -p=dotnet` 表示当前版本的性能
-1. `NuGet: ConsoleAppFramework`、`NuGet: CommandLineParser` 和 `NuGet: System.CommandLine` 表示使用对应名称的 NuGet 包解析命令行参数时的性能
-1. `parse [URL]` 表示解析 URL 协议字符串时的性能
+1. 三组输入依次为空参数 `[]`、整数参数 `--count 123456` 和混合参数 `--count 42 --name Ada --debug`，每次调用均校验解析后的整数、字符串和布尔值（含未指定时的默认值）
+1. `3.3.1（反射）` 表示旧版本使用默认反射解析器时的性能，`3.3.1（手写）` 表示旧版本手工编写解析器并传入时的性能（旧版本支持的命令行规范较少，很多合法的命令写法并不支持）
+1. `4.0.1-alpha.1`、`4.2.1` 和 `4.3` 展示了 4.x 源生成器版本的性能演进（均为默认解析设置）。相比 4.2.1，4.3 在混合参数下的解析耗时在 JIT 下减少了 15.6%、在 NativeAOT 下减少了 20.0%，托管内存分配减少了 46.4%
+1. `ConsoleAppFramework`、`CommandLineParser` 和 `System.CommandLine` 表示使用对应 NuGet 包完成相同任务时的性能（各库交付结果的方式不同，如 `ConsoleAppFramework` 直接将参数传给方法，而 `DotNetCampus.CommandLine` 返回选项对象）
+1. 测试环境为 Windows x64、Ryzen 9 9950X、.NET 10.0.16、Release；每项耗时为 5 个独立进程预热后单次调用的中位数（不含进程启动），最后一列为解析一次混合参数时当前线程的托管分配；`3.3.1（反射）` 和 `CommandLineParser` 仅测了 JIT。[复现测试并查看原始数据](../../tests/ReadmeBench/Methodology.md)
 
 库作者 @walterlv 的感受：
 
 1. 性能最好的是 [ConsoleAppFramework](https://github.com/Cysharp/ConsoleAppFramework) 库，我们的 [DotNetCampus.CommandLine](https://github.com/dotnet-campus/DotNetCampus.CommandLine) 比它差一点，不过仍然在同一个数量级。对比其他库，我们俩比他们好了几个数量级。
-1. 非常感谢 [ConsoleAppFramework](https://github.com/Cysharp/ConsoleAppFramework) 的极致追求（零依赖、零开销、零反射、零分配，由 C# 源码生成器提供的 AOT 安全 CLI 框架）。虽然在发现它之前我们就已经在使用源生成器和拦截器了（`-v4.0`），但确实是它让我们看到了更高的目标和动力，写了现在的版本（`-v4.1`）。
+1. 非常感谢 [ConsoleAppFramework](https://github.com/Cysharp/ConsoleAppFramework) 的极致追求（零依赖、零开销、零反射、零分配，由 C# 源码生成器提供的 AOT 安全 CLI 框架）。虽然在发现它之前我们就已经在使用源生成器和拦截器了（4.0），但确实是它让我们看到了更高的目标和动力，才有了之后持续优化的版本（4.1～4.3）。
 1. 当然，[ConsoleAppFramework](https://github.com/Cysharp/ConsoleAppFramework) 的目标是极致的性能追求，为此确实也牺牲了一部分命令行语法支持；而我们的目标是在「全功能」的基础上实现极致的性能追求，所以性能最多只能打在同一级别，确实也无法超越它。如果你的程序极致追求性能，并且使用人群倾向于专业人士或应用程序，则非常推荐使用它；不过如果你希望你的程序极致追求性能的同时，也面向大众群体（非专业人士）或各种不同喜好的人群体，则非常推荐使用我们 [DotNetCampus.CommandLine](https://github.com/dotnet-campus/DotNetCampus.CommandLine)。
