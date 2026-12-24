@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using DotNetCampus.Cli.Compiler;
 using DotNetCampus.Cli.Exceptions;
 using Cat = DotNetCampus.Cli.Utils.Parsers.CommandArgumentType;
@@ -95,7 +96,7 @@ public readonly ref struct CommandLineParser
     /// <summary>
     /// 获取默认的选项值处理器（默认的选项处理器仅为了避免代码错误产生误用，实际永远不会被使用）。
     /// </summary>
-    private static OptionValueMatch DefaultOptionValueHandler => new OptionValueMatch("", -1, OptionValueType.Normal);
+    private static OptionValueMatch DefaultOptionValueHandler => new OptionValueMatch(-1, OptionValueType.Normal);
 
     /// <summary>
     /// 解析命令行参数，并返回解析结果。
@@ -186,7 +187,7 @@ public readonly ref struct CommandLineParser
                 }
                 case Cat.OptionValue:
                 {
-                    result = AssignOptionValue(ref builder, currentOption, value).Combine(result, UnknownArgumentsHandling);
+                    result = AssignOptionValue(ref builder, currentOption, value, argument).Combine(result, UnknownArgumentsHandling);
                     if (currentOption.ValueType is not OptionValueType.List)
                     {
                         // 如果不是集合，那么此选项已经结束。
@@ -207,7 +208,7 @@ public readonly ref struct CommandLineParser
                     currentPositionArgumentIndex++;
                     if (positionalArgumentMatch.ValueType is not PositionalArgumentValueType.NotExist)
                     {
-                        builder.AssignPropertyValue(positionalArgumentMatch.PropertyName, positionalArgumentMatch.PropertyIndex, [], value);
+                        builder.AssignPropertyValue(positionalArgumentMatch.PropertyIndex, [], value, argument);
                     }
                     break;
                 }
@@ -338,19 +339,52 @@ public readonly ref struct CommandLineParser
     /// <param name="builder">接收解析结果的命令对象创建器。</param>
     /// <param name="match">源生成器生成的匹配结果。</param>
     /// <param name="value">选项值。</param>
+    /// <param name="originalValue">
+    /// 独立参数对应的原始字符串实例；对于选项名与值位于同一参数中的选项（如 <c>--scene=motion</c>）或短选项组合则为 <see langword="null"/>。
+    /// 注意：在显式布尔值场景（如 <c>--verbose true</c>）下，<paramref name="value"/> 已被规范化为 <c>"1"</c> 或 <c>"0"</c>，此时本参数仍为原始参数字符串，不会直接透传给 <see cref="ICommandObjectBuilder.AssignPropertyValue"/>。
+    /// </param>
     /// <returns>命令行参数解析结果。</returns>
-    private CommandLineParsingResult AssignOptionValue<TBuilder>(ref TBuilder builder, OptionValueMatch match, ReadOnlySpan<char> value)
+    /// <remarks>
+    /// 将最常见的普通值与无显式值的布尔选项保留在内联热路径中，其余需要解析或切分的选项类型拆分到
+    /// <see cref="AssignSpecialOptionValue{TBuilder}"/>，以控制内联代码规模，提高常见路径的执行效率。
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private CommandLineParsingResult AssignOptionValue<TBuilder>(ref TBuilder builder, OptionValueMatch match, ReadOnlySpan<char> value, string? originalValue = null)
+        where TBuilder : ICommandObjectBuilder
+    {
+        // 普通值
+        if (match.ValueType is OptionValueType.Normal)
+        {
+            builder.AssignPropertyValue(match.PropertyIndex, [], value, originalValue);
+            return CommandLineParsingResult.Success;
+        }
+        // 未显式指定值的布尔选项
+        if (match.ValueType is OptionValueType.Boolean && value.IsEmpty)
+        {
+            builder.AssignPropertyValue(match.PropertyIndex, [], true.ToBooleanSpan());
+            return CommandLineParsingResult.Success;
+        }
+        return AssignSpecialOptionValue(ref builder, match, value, originalValue);
+    }
+
+    /// <summary>
+    /// 处理除普通值与无显式值布尔选项之外的特殊选项值（显式布尔值、集合、字典以及未知选项占位）。
+    /// </summary>
+    /// <typeparam name="TBuilder">实现 <see cref="ICommandObjectBuilder"/> 的命令对象创建器类型。</typeparam>
+    /// <param name="builder">接收解析结果的命令对象创建器。</param>
+    /// <param name="match">源生成器生成的匹配结果。</param>
+    /// <param name="value">选项值。</param>
+    /// <param name="originalValue">
+    /// 独立参数对应的原始字符串实例；对于选项名与值位于同一参数中的选项（如 <c>--scene=motion</c>）或短选项组合则为 <see langword="null"/>。
+    /// 仅在未发生值规范化与分隔符切分时才会透传给 <see cref="ICommandObjectBuilder.AssignPropertyValue"/>。
+    /// </param>
+    /// <returns>命令行参数解析结果。</returns>
+    private CommandLineParsingResult AssignSpecialOptionValue<TBuilder>(ref TBuilder builder, OptionValueMatch match, ReadOnlySpan<char> value, string? originalValue)
         where TBuilder : ICommandObjectBuilder
     {
         var result = CommandLineParsingResult.Success;
         switch (match.ValueType)
         {
-            // 普通值
-            case OptionValueType.Normal:
-            {
-                builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value);
-                break;
-            }
             // 布尔值
             case OptionValueType.Boolean:
             {
@@ -358,7 +392,7 @@ public readonly ref struct CommandLineParser
                 if (booleanValue is { } @bool)
                 {
                     var finalValue = @bool.ToBooleanSpan();
-                    builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], finalValue);
+                    builder.AssignPropertyValue(match.PropertyIndex, [], finalValue);
                 }
                 else
                 {
@@ -375,14 +409,14 @@ public readonly ref struct CommandLineParser
                     var index = value[start..].IndexOfAny(separators);
                     if (index < 0)
                     {
-                        // 剩余部分没有分隔符，全部作为一个值。
-                        builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value[start..]);
+                        // 剩余部分没有分隔符，全部作为一个值；若未经过切分（start == 0），可直接复用原始字符串。
+                        builder.AssignPropertyValue(match.PropertyIndex, [], value[start..], start == 0 ? originalValue : null);
                         break;
                     }
                     if (index > 0)
                     {
                         // 截取分隔符前的部分作为一个值。
-                        builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, [], value.Slice(start, index));
+                        builder.AssignPropertyValue(match.PropertyIndex, [], value.Slice(start, index));
                     }
                     // 跳过分隔符，继续处理后续部分。
                     start += index + 1;
@@ -400,14 +434,14 @@ public readonly ref struct CommandLineParser
                     {
                         // 剩余部分没有分隔符，全部作为一个值。
                         result = SplitKeyValue(value[start..], out var k, out var v).Combine(result, UnknownArgumentsHandling);
-                        builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, k, v);
+                        builder.AssignPropertyValue(match.PropertyIndex, k, v);
                         break;
                     }
                     if (index > 0)
                     {
                         // 截取分隔符前的部分作为一个值。
                         result = SplitKeyValue(value.Slice(start, index), out var k, out var v).Combine(result, UnknownArgumentsHandling);
-                        builder.AssignPropertyValue(match.PropertyName, match.PropertyIndex, k, v);
+                        builder.AssignPropertyValue(match.PropertyIndex, k, v);
                     }
                     // 跳过分隔符，继续处理后续部分。
                     start += index + 1;

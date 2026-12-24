@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using DotNetCampus.Cli.Compiler;
 using DotNetCampus.Cli.Utils.Parsers;
 using DotNetCampus.CommandLine.FakeObjects;
@@ -6,11 +7,53 @@ using Microsoft.VisualStudio.TestTools.UnitTesting;
 namespace DotNetCampus.Cli.Tests;
 
 /// <summary>
-/// 测试命令对象创建器在不同解析路径（跨程序集调用、结构体栈上解析、元数据复用、实例创建器衔接及参数数量阈值边界）下的行为。
+/// 测试命令对象创建器在不同解析路径（跨程序集调用、结构体栈上解析、元数据复用、实例创建器衔接、参数数量阈值边界及原始字符串复用）下的行为。
 /// </summary>
 [TestClass]
 public class BuilderParsingTests
 {
+    [TestMethod]
+    public void As_ReusesWholeStringsAcrossBuilderTypes()
+    {
+        // Arrange
+        var first = new string("motion".ToCharArray());
+        var second = new string("motion".ToCharArray());
+        string[] args = ["--opt1", first, "--opt2", second];
+        var commandLine = CommandLine.Parse(args, CommandLineParsingOptions.Flexible);
+        var stackCommandLine = CommandLine.Parse(["--count", "42", second], CommandLineParsingOptions.Flexible);
+
+        // Act
+        var small = commandLine.As<SixteenOptionModel>();
+        var large = commandLine.As<SeventeenOptionModel>();
+        var stack = stackCommandLine.As<StackOptions>();
+
+        // Assert
+        Assert.AreSame(first, small.Opt1);
+        Assert.AreSame(second, small.Opt2);
+        Assert.AreSame(first, large.Opt1);
+        Assert.AreSame(second, large.Opt2);
+        Assert.AreSame(second, stack.Input);
+    }
+
+    [TestMethod]
+    public void As_ReusesWholeCollectionItemsAfterSlices()
+    {
+        // Arrange
+        var tag = new string("motion".ToCharArray());
+        var input = new string("input".ToCharArray());
+        List<string> args = ["--scene=motion", "--tags", "one,two", "--tags", tag, "--tags=three", "--", input];
+        var commandLine = CommandLine.Parse(args, CommandLineParsingOptions.Flexible);
+
+        // Act
+        var options = commandLine.As<StringOptions>();
+
+        // Assert
+        Assert.AreEqual("motion", options.Scene);
+        CollectionAssert.AreEqual(new[] { "one", "two", tag, "three" }, options.Tags);
+        Assert.AreSame(tag, options.Tags[2]);
+        Assert.AreSame(input, options.Inputs[0]);
+    }
+
     [TestMethod]
     [DataRow(new[] { "--option", "abc" }, "abc", TestCommandLineStyle.Flexible, DisplayName = "[Flexible] --option abc")]
     [DataRow(new string[] { }, null, TestCommandLineStyle.Flexible, DisplayName = "[Flexible] (empty)")]
@@ -146,6 +189,18 @@ public class BuilderParsingTests
 
         [Option('v')]
         public bool Verbose { get; set; }
+    }
+
+    public sealed class StringOptions
+    {
+        [Option("scene")]
+        public string? Scene { get; init; }
+
+        [Option("tags")]
+        public string[] Tags { get; init; } = [];
+
+        [Value(0, int.MaxValue)]
+        public string[] Inputs { get; init; } = [];
     }
 
     public sealed class SixteenOptionModel

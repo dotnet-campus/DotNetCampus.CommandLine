@@ -84,7 +84,7 @@ public class OptionCaseSensitiveTests
         var match = builder.MatchLongOption(name, caseSensitive, policy);
 
         // Assert
-        Assert.AreEqual(expected, match.PropertyName);
+        Assert.AreEqual(expected, GetMatchedPropertyName(match));
     }
 
     [TestMethod]
@@ -102,8 +102,18 @@ public class OptionCaseSensitiveTests
         var match = builder.MatchShortOption(name, caseSensitive);
 
         // Assert
-        Assert.AreEqual(expected, match.PropertyName);
+        Assert.AreEqual(expected, GetMatchedPropertyName(match));
     }
+
+    // 属性索引按 MixedOptions 中的选项声明顺序分配。
+    private static string GetMatchedPropertyName(OptionValueMatch match) => match.PropertyIndex switch
+    {
+        -1 => "",
+        0 => nameof(MixedOptions.Default),
+        1 => nameof(MixedOptions.Insensitive),
+        2 => nameof(MixedOptions.Exact),
+        _ => throw new AssertFailedException($"未知属性索引 {match.PropertyIndex}"),
+    };
 
     public record MixedOptions
     {

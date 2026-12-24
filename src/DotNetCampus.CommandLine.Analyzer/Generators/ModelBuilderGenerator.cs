@@ -94,7 +94,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
                         .AddMethodDeclaration(MatchLongSignature, m => m.AddRawStatement("return _state.MatchLongOption(longOption, defaultCaseSensitive, namingPolicy);"))
                         .AddMethodDeclaration(MatchShortSignature, m => m.AddRawStatement("return _state.MatchShortOption(shortOption, defaultCaseSensitive);"))
                         .AddMethodDeclaration(MatchPositionSignature, m => m.AddRawStatement("return _state.MatchPositionalArguments(value, argumentIndex);"))
-                        .AddMethodDeclaration(AssignSignature, m => m.AddRawStatement("_state.AssignPropertyValue(propertyName, propertyIndex, key, value);"))
+                        .AddMethodDeclaration(AssignSignature, m => m.AddRawStatement("_state.AssignPropertyValue(propertyIndex, key, value, originalValue);"))
                         .AddTypeDeclaration("private struct __ParseState : global::DotNetCampus.Cli.Compiler.ICommandObjectBuilder",
                             state => GenerateParserMembers(state, model, useNestedParseState: true));
                 }
@@ -109,7 +109,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
     private const string MatchLongSignature = "public global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchLongOption(ReadOnlySpan<char> longOption, bool defaultCaseSensitive, global::DotNetCampus.Cli.CommandNamingPolicy namingPolicy)";
     private const string MatchShortSignature = "public global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchShortOption(ReadOnlySpan<char> shortOption, bool defaultCaseSensitive)";
     private const string MatchPositionSignature = "public global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch MatchPositionalArguments(ReadOnlySpan<char> value, int argumentIndex)";
-    private const string AssignSignature = "public void AssignPropertyValue(string propertyName, int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value)";
+    private const string AssignSignature = "public void AssignPropertyValue(int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value, string? originalValue)";
 
     private void GenerateParserMembers(TypeDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model, bool useNestedParseState)
     {
@@ -450,7 +450,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
         """;
 
     private static string GenerateOptionReturn(OptionalArgumentPropertyGeneratingModel option) =>
-        $"return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof({option.PropertyName}), {option.PropertyIndex}, {option.Type.AsCommandValueKind().ToCommandValueTypeName()});";
+        $"return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch({option.PropertyIndex}, {option.Type.AsCommandValueKind().ToCommandValueTypeName()});";
 
     private readonly record struct OptionCheck(OptionalArgumentPropertyGeneratingModel Option, string Name, string Comparison, string? Guard);
 
@@ -513,7 +513,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
             .Condition(matchAllProperty is not null, b => b
                 .AddRawStatement($"// 属性 {matchAllProperty!.PropertyName} 覆盖了所有位置参数，直接匹配。")
                 .AddRawStatement($"""
-return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("{matchAllProperty.PropertyName}", {matchAllProperty.PropertyIndex}, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
+return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch({matchAllProperty.PropertyIndex}, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
 """))
             .Otherwise(b => b
                 .AddRawStatements(positionalArgumentProperties.Select(x => GenerateMatchPositionalArgumentCode(x, x.Index, x.Length)))
@@ -530,19 +530,19 @@ return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("
             1 => $$"""
         if (argumentIndex is {{index}})
         {
-            return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("{{model.PropertyName}}", {{model.PropertyIndex}}, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
+            return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch({{model.PropertyIndex}}, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
         }
         """,
             _ when (index + length) is <= 0 or int.MaxValue => $$"""
         if (argumentIndex >= {{index}})
         {
-            return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("{{model.PropertyName}}", {{model.PropertyIndex}}, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
+            return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch({{model.PropertyIndex}}, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
         }
         """,
             _ => $$"""
         if (argumentIndex is >= {{index}} and < {{index + length}})
         {
-            return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("{{model.PropertyName}}", {{model.PropertyIndex}}, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
+            return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch({{model.PropertyIndex}}, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
         }
         """,
         };
@@ -551,18 +551,19 @@ return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("
     private string GenerateAssignPropertyValueCode(PropertyGeneratingModel model)
     {
         var type = model.Type.GetSymbolInfoAsCommandProperty();
+        var field = $"this.{model.PropertyName}";
         var assign = type.Kind switch
         {
-            CommandValueKind.String when type.TypeSymbol.SpecialType == SpecialType.System_String => $"{model.PropertyName} = value.ToString();",
-            CommandValueKind.String => $"{model.PropertyName}.Assign(value);",
-            CommandValueKind.Enum => $"{model.PropertyName} = {model.Type.GetEnumParserName()}(value);",
+            CommandValueKind.String when type.TypeSymbol.SpecialType == SpecialType.System_String => $"{field} = originalValue ?? value.ToString();",
+            CommandValueKind.String => $"{field}.Assign(value);",
+            CommandValueKind.Enum => $"{field} = {model.Type.GetEnumParserName()}(value);",
             // 解析器已经保证了布尔参数只可能为空、'1'（true）或 '0'（false）。
-            CommandValueKind.Boolean => $"{model.PropertyName} = value.IsEmpty || value[0] == '1';",
-            CommandValueKind.List => $"({model.PropertyName} ??= new()).Add(value.ToString());",
-            CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => $"({model.PropertyName} ??= new()).Append(key, value);",
-            CommandValueKind.Number => $"global::DotNetCampus.Cli.Compiler.NumberArgument.AssignTo(ref {model.PropertyName}, value);",
-            CommandValueKind.Dictionary => $"({model.PropertyName} ??= new())[key.ToString()] = value.ToString();",
-            _ => $"{model.PropertyName} = {model.PropertyName}.Assign(value);",
+            CommandValueKind.Boolean => $"{field} = value.IsEmpty || value[0] == '1';",
+            CommandValueKind.List => $"({field} ??= new()).Add(originalValue ?? value.ToString());",
+            CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => $"({field} ??= new()).Append(key, value);",
+            CommandValueKind.Number => $"global::DotNetCampus.Cli.Compiler.NumberArgument.AssignTo(ref {field}, value);",
+            CommandValueKind.Dictionary => $"({field} ??= new())[key.ToString()] = value.ToString();",
+            _ => $"{field} = {field}.Assign(value);",
         };
         var propertyIndex = model switch
         {
