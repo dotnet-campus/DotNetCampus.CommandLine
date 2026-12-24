@@ -510,320 +510,43 @@ dotnet-campus://1.txt/2.txt?count=20&test-name=BenchmarkTest&detail-level=High&d
 
 ## 源生成器、拦截器与性能优化
 
-DotNetCampus.CommandLine 使用源代码生成器技术大幅提升了命令行解析的性能。其中的拦截器（[Interceptor](https://github.com/dotnet/roslyn/blob/main/docs/features/interceptors.md)）让性能提升发挥得更淋漓尽致。
-
-### 源生成器生成的代码示例
-
-下面是一个简单的命令行选项类型及其对应生成的源代码示例：
+编译时，源生成器根据选项特性和属性类型，为每个选项生成匹配和赋值逻辑。[拦截器](https://github.com/dotnet/roslyn/blob/main/docs/features/interceptors.md)让 `commandLine.As<Options>()` 直接调用为 `Options` 生成的创建方法。
 
 ```csharp
-// 用户代码中的类型
-public class BenchmarkOptions41
+public class Options
 {
-    [Option("debug")]
-    public required bool IsDebugMode { get; init; }
-
     [Option('c', "count")]
-    public required int TestCount { get; init; }
+    public required int Count { get; init; }
 
-    [Option('n', "test-name")]
-    public string? TestName { get; set; }
-
-    [Option("test-category")]
-    public string? TestCategory { get; set; }
-
-    [Option('d', "detail-level")]
-    public DetailLevel DetailLevel { get; set; } = DetailLevel.Medium;
-
-    [Value(0, int.MaxValue)]
-    public IReadOnlyList<string> TestItems { get; init; } = null!;
+    [Option("name")]
+    public string? Name { get; init; }
 }
 ```
 
-<details>
-  <summary>对应生成的源</summary>
+以 `-c 20 --name Ada` 为例，解析器把 `-c` 和 `--count` 匹配到同一个属性编号，再按编号赋值。下面只示意赋值过程，省略了错误处理和必需选项检查。
 
 ```csharp
-#nullable enable
-using global::System;
-using global::DotNetCampus.Cli.Compiler;
+int? count = null;
+string? name = null;
 
-namespace DotNetCampus.Cli.Performance.Fakes;
-
-/// <summary>
-/// 辅助 <see cref="global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41"/> 生成命令行选项、子命令或处理函数的创建。
-/// </summary>
-public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLine commandLine)
+void Assign(int propertyIndex, ReadOnlySpan<char> value, string? originalValue)
 {
-    public static readonly global::DotNetCampus.Cli.Compiler.NamingPolicyNameGroup CommandNameGroup = default;
-
-    public static global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 CreateInstance(global::DotNetCampus.Cli.CommandLine commandLine)
+    switch (propertyIndex)
     {
-        return new DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41Builder(commandLine).Build();
-    }
-
-    private global::DotNetCampus.Cli.Compiler.BooleanArgument IsDebugMode = new();
-
-    private global::DotNetCampus.Cli.Compiler.NumberArgument TestCount = new();
-
-    private global::DotNetCampus.Cli.Compiler.StringArgument TestName = new();
-
-    private global::DotNetCampus.Cli.Compiler.StringArgument TestCategory = new();
-
-    private __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__ DetailLevel = new();
-
-    private global::DotNetCampus.Cli.Compiler.StringListArgument TestItems = new();
-
-    public global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 Build()
-    {
-        if (commandLine.RawArguments.Count is 0)
-        {
-            return BuildDefault();
-        }
-
-        var parser = new global::DotNetCampus.Cli.Utils.Parsers.CommandLineParser(commandLine, "BenchmarkOptions41", 0)
-        {
-            MatchLongOption = MatchLongOption,
-            MatchShortOption = MatchShortOption,
-            MatchPositionalArguments = MatchPositionalArguments,
-            AssignPropertyValue = AssignPropertyValue,
-        };
-        parser.Parse().WithFallback(commandLine);
-        return BuildCore(commandLine);
-    }
-
-    private global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchLongOption(ReadOnlySpan<char> longOption, bool defaultCaseSensitive, global::DotNetCampus.Cli.CommandNamingPolicy namingPolicy)
-    {
-        // 1. 先匹配 kebab-case 命名法（原样字符串）
-        if (namingPolicy.SupportsOrdinal())
-        {
-            // 1.1 先快速原字符匹配一遍（能应对规范命令行大小写，并优化 DotNet / GNU 风格的性能）。
-            switch (longOption)
-            {
-                case "debug":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(IsDebugMode), 0, global::DotNetCampus.Cli.Compiler.OptionValueType.Boolean);
-                case "count":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-                case "test-name":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-                case "test-category":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCategory), 3, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-                case "detail-level":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-
-            // 1.2 再按指定大小写匹配一遍（能应对不规范命令行大小写）。
-            var defaultComparison = defaultCaseSensitive
-                ? global::System.StringComparison.Ordinal
-                : global::System.StringComparison.OrdinalIgnoreCase;
-            if (longOption.Equals("debug".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(IsDebugMode), 0, global::DotNetCampus.Cli.Compiler.OptionValueType.Boolean);
-            }
-            if (longOption.Equals("count".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("test-name".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("test-category".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCategory), 3, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("detail-level".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-        }
-
-        // 2. 再匹配其他命名法（能应对所有不规范命令行大小写，并支持所有风格）。
-        if (namingPolicy.SupportsPascalCase())
-        {
-            var defaultComparison = defaultCaseSensitive
-                ? global::System.StringComparison.Ordinal
-                : global::System.StringComparison.OrdinalIgnoreCase;
-            if (longOption.Equals("Debug".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(IsDebugMode), 0, global::DotNetCampus.Cli.Compiler.OptionValueType.Boolean);
-            }
-            if (longOption.Equals("Count".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("TestName".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("TestCategory".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCategory), 3, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("DetailLevel".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-        }
-
-        return global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch.NotMatch;
-    }
-
-    private global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchShortOption(ReadOnlySpan<char> shortOption, bool defaultCaseSensitive)
-    {
-        // 1. 先快速原字符匹配一遍（能应对规范命令行大小写，并优化 DotNet / GNU 风格的性能）。
-        switch (shortOption)
-        {
-            // 属性 IsDebugMode 没有短名称，无需匹配。
-            case "c":
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            case "n":
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            // 属性 TestCategory 没有短名称，无需匹配。
-            case "d":
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-        }
-
-        var defaultComparison = defaultCaseSensitive
-            ? global::System.StringComparison.Ordinal
-            : global::System.StringComparison.OrdinalIgnoreCase;
-
-        // 2. 再按指定大小写指定命名法匹配一遍（能应对不规范命令行大小写）。
-        // 属性 IsDebugMode 没有短名称，无需匹配。
-        if (shortOption.Equals("c".AsSpan(), defaultComparison))
-        {
-            return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-        }
-        if (shortOption.Equals("n".AsSpan(), defaultComparison))
-        {
-            return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-        }
-        // 属性 TestCategory 没有短名称，无需匹配。
-        if (shortOption.Equals("d".AsSpan(), defaultComparison))
-        {
-            return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-        }
-
-        return global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch.NotMatch;
-    }
-
-    private global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch MatchPositionalArguments(ReadOnlySpan<char> value, int argumentIndex)
-    {
-        // 属性 TestItems 覆盖了所有位置参数，直接匹配。
-        return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("TestItems", 5, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
-    }
-
-    private void AssignPropertyValue(string propertyName, int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value)
-    {
-        switch (propertyIndex)
-        {
-            case 0:
-                IsDebugMode = IsDebugMode.Assign(value);
-                break;
-            case 1:
-                TestCount = TestCount.Assign(value);
-                break;
-            case 2:
-                TestName = TestName.Assign(value);
-                break;
-            case 3:
-                TestCategory = TestCategory.Assign(value);
-                break;
-            case 4:
-                DetailLevel = DetailLevel.Assign(value);
-                break;
-            case 5:
-                TestItems = TestItems.Append(value);
-                break;
-        }
-    }
-
-    private global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 BuildCore(global::DotNetCampus.Cli.CommandLine commandLine)
-    {
-        var result = new global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41
-        {
-            // 1. There is no [RawArguments] property to be initialized.
-
-            // 2. [Option]
-            IsDebugMode = IsDebugMode.ToBoolean() ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'debug'. Command line: {commandLine}", "IsDebugMode"),
-            TestCount = TestCount.ToInt32() ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'count'. Command line: {commandLine}", "TestCount"),
-
-            // 3. [Value]
-            TestItems = TestItems.ToList() ?? [],
-        };
-
-        // 1. There is no [RawArguments] property to be assigned.
-
-        // 2. [Option]
-        if (TestName.ToString() is { } o0)
-        {
-            result.TestName = o0;
-        }
-        if (TestCategory.ToString() is { } o1)
-        {
-            result.TestCategory = o1;
-        }
-        if (DetailLevel.ToEnum() is { } o2)
-        {
-            result.DetailLevel = o2;
-        }
-
-        // 3. There is no [Value] property to be assigned.
-
-        return result;
-    }
-
-    private global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 BuildDefault()
-    {
-        throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain any required option or positional argument. Command line: {commandLine}", null!);
-    }
-
-    /// <summary>
-    /// Provides parsing and assignment for the enum type <see cref="global::DotNetCampus.Cli.Performance.Fakes.DetailLevel"/>.
-    /// </summary>
-    private readonly record struct __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__
-    {
-        /// <summary>
-        /// Indicates whether to ignore exceptions when parsing fails.
-        /// </summary>
-        public bool IgnoreExceptions { get; init; }
-
-        /// <summary>
-        /// Stores the parsed enum value.
-        /// </summary>
-        private global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? Value { get; init; }
-
-        /// <summary>
-        /// Assigns a value when a command line input is parsed.
-        /// </summary>
-        /// <param name="value">The parsed string value.</param>
-        public __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__ Assign(ReadOnlySpan<char> value)
-        {
-            Span<char> lowerValue = stackalloc char[value.Length];
-            for (var i = 0; i < value.Length; i++)
-            {
-                lowerValue[i] = char.ToLowerInvariant(value[i]);
-            }
-            global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? newValue = lowerValue switch
-            {
-                "low" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Low,
-                "medium" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Medium,
-                "high" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.High,
-                _ when IgnoreExceptions => null,
-                _ => throw new global::DotNetCampus.Cli.Exceptions.CommandLineParseValueException($"Cannot convert '{value.ToString()}' to enum type 'DotNetCampus.Cli.Performance.Fakes.DetailLevel'."),
-            };
-            return this with { Value = newValue };
-        }
-
-        /// <summary>
-        /// Converts the parsed value to the enum type.
-        /// </summary>
-        public global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? ToEnum() => Value;
+        case 0: // -c, --count
+            if (int.TryParse(value, out var n))
+                count = n;
+            break;
+        case 1: // --name
+            name = originalValue ?? value.ToString();
+            break;
     }
 }
 ```
 
-</details>
+数字直接从 `ReadOnlySpan<char>` 解析，无需先为 `20` 创建字符串。对于 `--name Ada`，如果 `Ada` 本身就是一个完整的原始参数，就可以直接复用。对于 `--name=Ada`，则需要把等号后的切片转成字符串。
+
+像这样只有少量参数的选项类，生成的创建方法会用局部结构体保存解析状态，并按引用传给泛型解析器，省去一次创建器对象的堆分配。
 
 ## 性能数据
 
