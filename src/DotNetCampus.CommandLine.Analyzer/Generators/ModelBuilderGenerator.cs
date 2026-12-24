@@ -204,31 +204,25 @@ public class ModelBuilderGenerator : IIncrementalGenerator
     private string GenerateArgumentPropertyCode(PropertyGeneratingModel model) =>
         $"private {GetArgumentPropertyTypeName(model)} {model.PropertyName} = default;";
 
-    private static string? GetDirectStorageType(CommandPropertyTypeInfo type) => type.Kind switch
-    {
-        CommandValueKind.Number => $"{type.GetSimpleName()}?",
-        CommandValueKind.String when type.TypeSymbol.SpecialType == SpecialType.System_String => "string?",
-        CommandValueKind.Enum => $"{type.TypeSymbol.ToGlobalDisplayString()}?",
-        CommandValueKind.List => type.GetGeneratedNotAbstractTypeName() switch
-        {
-            "Collection" => "global::System.Collections.Generic.List<string>?",
-            "HashSet" => "global::System.Collections.Generic.HashSet<string>?",
-            "SortedSet" => "global::System.Collections.Generic.SortedSet<string>?",
-            _ => null,
-        },
-        _ => null,
-    };
-
     private static string GetArgumentPropertyTypeName(PropertyGeneratingModel model)
     {
         var type = model.Type.GetSymbolInfoAsCommandProperty();
-        return GetDirectStorageType(type) ?? type.Kind switch
+        return type.Kind switch
         {
-            CommandValueKind.Boolean => "global::DotNetCampus.Cli.Compiler.BooleanArgument",
+            CommandValueKind.Boolean => "bool?",
+            CommandValueKind.Number => $"{type.GetSimpleName()}?",
+            CommandValueKind.String when type.TypeSymbol.SpecialType == SpecialType.System_String => "string?",
             CommandValueKind.String => "global::DotNetCampus.Cli.Compiler.CharArgument",
-            CommandValueKind.List => "global::DotNetCampus.Cli.Compiler.StringListArgument",
+            CommandValueKind.Enum => $"{type.TypeSymbol.ToGlobalDisplayString()}?",
+            CommandValueKind.List => type.GetGeneratedNotAbstractTypeName() switch
+            {
+                "HashSet" => "global::System.Collections.Generic.HashSet<string>?",
+                "SortedSet" => "global::System.Collections.Generic.SortedSet<string>?",
+                _ => "global::System.Collections.Generic.List<string>?",
+            },
             CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => "global::DotNetCampus.Cli.Compiler.KeyValuePairArgument?",
-            CommandValueKind.Dictionary => "global::DotNetCampus.Cli.Compiler.StringDictionaryArgument",
+            // 排序及不可变字典同样先按原始键覆盖，构建模型时再转换。
+            CommandValueKind.Dictionary => "global::System.Collections.Generic.Dictionary<string, string>?",
             _ => "global::DotNetCampus.Cli.Compiler.ErrorArgument",
         };
     }
@@ -397,11 +391,12 @@ return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("
             CommandValueKind.String when type.TypeSymbol.SpecialType == SpecialType.System_String => $"{model.PropertyName} = value.ToString();",
             CommandValueKind.String => $"{model.PropertyName}.Assign(value);",
             CommandValueKind.Enum => $"{model.PropertyName} = {model.Type.GetEnumParserName()}(value);",
-            CommandValueKind.List when GetDirectStorageType(type) is not null => $"({model.PropertyName} ??= new()).Add(value.ToString());",
+            // 解析器将布尔参数规范化为缺省、1 或 0。
+            CommandValueKind.Boolean => $"{model.PropertyName} = value.IsEmpty || value[0] == '1';",
+            CommandValueKind.List => $"({model.PropertyName} ??= new()).Add(value.ToString());",
             CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => $"({model.PropertyName} ??= new()).Append(key, value);",
             CommandValueKind.Number => $"global::DotNetCampus.Cli.Compiler.NumberArgument.AssignTo(ref {model.PropertyName}, value);",
-            CommandValueKind.List => $"{model.PropertyName} = {model.PropertyName}.Append(value);",
-            CommandValueKind.Dictionary => $"{model.PropertyName} = {model.PropertyName}.Append(key, value);",
+            CommandValueKind.Dictionary => $"({model.PropertyName} ??= new())[key.ToString()] = value.ToString();",
             _ => $"{model.PropertyName} = {model.PropertyName}.Assign(value);",
         };
         var propertyIndex = model switch
@@ -554,7 +549,6 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
         var kind = model.Type.AsCommandValueKind();
         var isString = model.Type.SpecialType == SpecialType.System_String;
         var isList = (kind is CommandValueKind.List or CommandValueKind.Dictionary) && toTarget != "KeyValuePair";
-        var supportCollectionExpression = model.Type.SupportCollectionExpression(false);
         var fallback = (model.IsRequired, model.IsInitOnly, model.IsNullable, isList) switch
         {
             (true, _, _, _) => model switch
@@ -566,10 +560,7 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
                 _ => "",
             },
             (_, true, true, _) => "null",
-            (_, true, false, true) when toTarget == "HashSet" => "new global::System.Collections.Generic.HashSet<string>()",
-            (_, true, false, true) => supportCollectionExpression
-                ? "[]"
-                : $"new {GetArgumentPropertyTypeName(model)}().To{toTarget}(true)",
+            (_, true, false, true) => GenerateEmptyCollection(toTarget),
             (_, true, false, false) => isString
                 ? "\"\""
                 : $"default({model.Type.ToDisplayString()})",
@@ -583,15 +574,45 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
             : $"{model.PropertyName} = {fallback},";
     }
 
-    private static string GenerateReadArgument(PropertyGeneratingModel model, string toTarget) =>
-        toTarget switch
+    private static string GenerateEmptyCollection(string target) => target switch
+    {
+        "HashSet" => "new global::System.Collections.Generic.HashSet<string>()",
+        "ReadOnlyCollection" => "new global::System.Collections.ObjectModel.ReadOnlyCollection<string>([])",
+        "Dictionary" or "SortedDictionary" => $"new global::System.Collections.Generic.{target}<string, string>()",
+        "ImmutableDictionary" or "ImmutableSortedDictionary" => $"global::System.Collections.Immutable.{target}<string, string>.Empty",
+        "ImmutableArray" or "ImmutableList" or "ImmutableHashSet" or "ImmutableSortedSet" => $"global::System.Collections.Immutable.{target}<string>.Empty",
+        _ => "[]",
+    };
+
+    private static string GenerateReadArgument(PropertyGeneratingModel model, string toTarget)
+    {
+        var name = model.PropertyName;
+        return toTarget switch
         {
-            "KeyValuePair" => $"{model.PropertyName}?.ToKeyValuePair()",
-            // Collection 可以直接包装已经填充的 List，避免复制所有元素。
-            "Collection" => $"({model.PropertyName} is null ? null : new global::System.Collections.ObjectModel.Collection<string>({model.PropertyName}))",
-            _ when GetDirectStorageType(model.Type.GetSymbolInfoAsCommandProperty()) is not null => model.PropertyName,
-            _ => $"{model.PropertyName}.To{toTarget}()",
+            "Char" => $"{name}.ToChar()",
+            "KeyValuePair" => $"{name}?.ToKeyValuePair()",
+            "Array" => $"{name}?.ToArray()",
+            "ReadOnlyCollection" => $"{name}?.AsReadOnly()",
+            "Collection" => $"({name} is null ? null : new global::System.Collections.ObjectModel.Collection<string>({name}))",
+            "SortedDictionary" => $"({name} is null ? null : new global::System.Collections.Generic.SortedDictionary<string, string>({name}))",
+            "ImmutableArray" or "ImmutableList" or "ImmutableHashSet" or "ImmutableSortedSet" =>
+                GenerateImmutableListValue(model, toTarget),
+            "ImmutableDictionary" or "ImmutableSortedDictionary" =>
+                $"({name} is null ? null : global::System.Collections.Immutable.{toTarget}.CreateRange({name}))",
+            "Unknown" => $"{name}.ToUnknown()",
+            _ => name,
         };
+    }
+
+    private static string GenerateImmutableListValue(PropertyGeneratingModel model, string target)
+    {
+        var name = model.PropertyName;
+        var type = $"global::System.Collections.Immutable.{target}";
+        var value = model.Type.SupportsImmutableCollectionExpression(target)
+            ? $"({type}<string>)[..{name}]"
+            : $"{type}.CreateRange({name})";
+        return $"({name} is null ? ({type}<string>?)null : {value})";
+    }
 
     private string GenerateSetProperty(PropertyGeneratingModel model, int modelIndex)
     {

@@ -59,22 +59,14 @@ internal static class GeneratingModelExtensions
     }
 
     /// <summary>
-    /// 判断类型是否确定支持集合表达式（Collection Expression）。
+    /// 不可变集合是否支持集合表达式取决于使用方引用的 System.Collections.Immutable 版本。
+    /// 对接口属性检查实际构造的集合类型。
     /// </summary>
-    /// <param name="typeSymbol">要检查的类型符号。</param>
-    /// <param name="supportImmutableCollections">当前框架是否支持不可变集合类型（如 <c>ImmutableList</c> 和 <c>ImmutableHashSet</c>）。</param>
-    /// <returns>如果类型确定支持集合表达式，则返回 <see langword="true"/>；否则返回 <see langword="false"/>。</returns>
-    public static bool SupportCollectionExpression(this ITypeSymbol typeSymbol, bool supportImmutableCollections)
+    public static bool SupportsImmutableCollectionExpression(this ITypeSymbol type, string target)
     {
-        var info = typeSymbol.GetSymbolInfoAsCommandProperty();
-        if (info.Kind is not CommandValueKind.List)
-        {
-            return false;
-        }
-
-        // 不可变集合在 .NET 8 及以上版本中支持集合表达式。
-        // 其他类型均直接支持集合表达式。
-        var simpleName = info.GetSimpleDeclarationName();
-        return !simpleName.Contains("Immutable") || supportImmutableCollections;
+        var assembly = type.GetSymbolInfoAsCommandProperty().TypeSymbol.ContainingAssembly;
+        var collection = assembly.GetTypeByMetadataName($"System.Collections.Immutable.{target}`1");
+        return collection?.GetAttributes().Any(a =>
+            a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.CollectionBuilderAttribute") == true;
     }
 }

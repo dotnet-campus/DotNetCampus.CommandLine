@@ -551,7 +551,7 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
         return new DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41Builder(commandLine).Build();
     }
 
-    private global::DotNetCampus.Cli.Compiler.BooleanArgument IsDebugMode = default;
+    private bool? IsDebugMode = default;
 
     private int? TestCount = default;
 
@@ -561,7 +561,7 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
 
     private global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? DetailLevel = default;
 
-    private global::DotNetCampus.Cli.Compiler.StringListArgument TestItems = default;
+    private global::System.Collections.Generic.List<string>? TestItems = default;
 
     public global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 Build()
     {
@@ -707,7 +707,7 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
         switch (propertyIndex)
         {
             case 0:
-                IsDebugMode = IsDebugMode.Assign(value);
+                IsDebugMode = value.IsEmpty || value[0] == '1';
                 break;
             case 1:
                 global::DotNetCampus.Cli.Compiler.NumberArgument.AssignTo(ref TestCount, value);
@@ -722,7 +722,7 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
                 DetailLevel = ParseEnum__DotNetCampus_Cli_Performance_Fakes_DetailLevel__(value);
                 break;
             case 5:
-                TestItems = TestItems.Append(value);
+                (TestItems ??= new()).Add(value.ToString());
                 break;
         }
     }
@@ -734,11 +734,11 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
             // 1. There is no [RawArguments] property to be initialized.
 
             // 2. [Option]
-            IsDebugMode = IsDebugMode.ToBoolean() ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'debug'. Command line: {commandLine}", "IsDebugMode"),
+            IsDebugMode = IsDebugMode ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'debug'. Command line: {commandLine}", "IsDebugMode"),
             TestCount = TestCount ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'count'. Command line: {commandLine}", "TestCount"),
 
             // 3. [Value]
-            TestItems = TestItems.ToList() ?? [],
+            TestItems = TestItems ?? [],
         };
 
         // 1. There is no [RawArguments] property to be assigned.

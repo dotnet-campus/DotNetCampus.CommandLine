@@ -24,12 +24,6 @@ internal record CommandPropertyTypeInfo
     public string GetSimpleName() => TypeSymbol.ToDisplayString(SimpleNameFormat);
 
     /// <summary>
-    /// 获取类型的简单名称，仅包含名称本身，不包含命名空间、泛型参数、可空标记等信息，尽可能使用类型名称而不是关键字。
-    /// </summary>
-    /// <returns></returns>
-    public string GetSimpleDeclarationName() => TypeSymbol.ToDisplayString(SimpleDeclarationNameFormat);
-
-    /// <summary>
     /// 获取当前类型是否可以从数组或列表赋值。
     /// </summary>
     /// <returns>如果可以从数组或列表赋值，则返回 <see langword="true"/>；否则返回 <see langword="false"/>。</returns>

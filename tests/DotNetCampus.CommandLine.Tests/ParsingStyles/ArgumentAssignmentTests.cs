@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Collections.ObjectModel;
 using System.Linq;
 using DotNetCampus.Cli.Compiler;
@@ -105,6 +106,89 @@ public class ArgumentAssignmentTests
         Assert.AreEqual(TestEnum.ValueB, options.Level);
         Assert.AreEqual(TestEnum.ValueA, options.Other);
         Assert.AreEqual("abc", options.Name);
+    }
+
+    [TestMethod]
+    [DataRow(new string[] { }, TestCommandLineStyle.DotNet, DisplayName = "[DotNet]")]
+    [DataRow(new[] { "--flag" }, TestCommandLineStyle.Flexible, DisplayName = "[Flexible] --flag")]
+    public void MissingCollections_AssignEmptyOrNull(string[] args, TestCommandLineStyle style)
+    {
+        // Arrange
+        var commandLine = CommandLine.Parse(args, style.ToParsingOptions());
+
+        // Act
+        var options = commandLine.As<CollectionOptions>();
+
+        // Assert
+        Assert.AreEqual(args.Length == 0 ? (bool?)null : true, options.Flag);
+        Assert.IsNull(options.Values);
+        Assert.AreEqual(0, options.Names.Count);
+        Assert.AreEqual(0, options.Map.Count);
+        Assert.AreEqual(0, options.Sorted.Count);
+        Assert.IsTrue(options.Items.IsEmpty);
+        Assert.AreEqual(0, options.Lookup.Count);
+        Assert.IsNull(options.Tags);
+    }
+
+    [TestMethod]
+    [DataRow(new[] { "--flag:false", "--values", "a,b,a", "--names", "a,b,a", "--items", "a,b,a", "--tags", "a,b,a" }, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --flag:false --values a,b,a --names a,b,a --items a,b,a --tags a,b,a")]
+    public void ExplicitFalseAndRepeatedListValues(string[] args, TestCommandLineStyle style)
+    {
+        // Arrange
+        var commandLine = CommandLine.Parse(args, style.ToParsingOptions());
+
+        // Act
+        var options = commandLine.As<CollectionOptions>();
+
+        // Assert
+        Assert.AreEqual(false, options.Flag);
+        CollectionAssert.AreEqual(new[] { "a", "b", "a" }, options.Values!.ToArray());
+        CollectionAssert.AreEqual(new[] { "a", "b", "a" }, options.Names);
+        CollectionAssert.AreEqual(new[] { "a", "b", "a" }, options.Items.ToArray());
+        CollectionAssert.AreEquivalent(new[] { "a", "b" }, options.Tags!.ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(new[] { "--map", "a=x,a=y", "--sorted", "a=x,a=y", "--lookup", "a=x,a=y" }, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --map a=x,a=y --sorted a=x,a=y --lookup a=x,a=y")]
+    public void Dictionary_SameKeyOverwritesValue(string[] args, TestCommandLineStyle style)
+    {
+        // Arrange
+        var commandLine = CommandLine.Parse(args, style.ToParsingOptions());
+
+        // Act
+        var options = commandLine.As<CollectionOptions>();
+
+        // Assert
+        Assert.AreEqual("y", options.Map["a"]);
+        Assert.AreEqual("y", options.Sorted["a"]);
+        Assert.AreEqual("y", options.Lookup["a"]);
+    }
+
+    public record CollectionOptions
+    {
+        [Option]
+        public bool? Flag { get; init; }
+
+        [Option]
+        public IReadOnlyList<string>? Values { get; init; }
+
+        [Option]
+        public ReadOnlyCollection<string> Names { get; init; } = new([]);
+
+        [Option]
+        public IReadOnlyDictionary<string, string> Map { get; init; } = new Dictionary<string, string>();
+
+        [Option]
+        public SortedDictionary<string, string> Sorted { get; init; } = new();
+
+        [Option]
+        public ImmutableArray<string> Items { get; init; }
+
+        [Option]
+        public ImmutableDictionary<string, string> Lookup { get; init; } = ImmutableDictionary<string, string>.Empty;
+
+        [Option]
+        public IImmutableSet<string>? Tags { get; init; }
     }
 
     public record TestOptions
