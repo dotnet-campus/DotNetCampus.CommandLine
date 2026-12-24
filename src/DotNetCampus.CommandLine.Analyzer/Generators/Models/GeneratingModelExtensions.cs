@@ -39,16 +39,12 @@ internal static class GeneratingModelExtensions
     }
 
     /// <summary>
-    /// 假定 <paramref name="symbol"/> 是一个命令行对象中一个枚举属性的属性类型，
-    /// 现在我们要为这个枚举生成一个用来赋值命令行值的辅助类型，
-    /// 此方法返回这个辅助类型的名称。
+    /// 获取枚举解析方法的名称。同一枚举的可空和非可空属性共用该方法。
     /// </summary>
-    /// <param name="symbol">命令行对象中一个枚举属性的属性类型。</param>
-    /// <returns>辅助类型的名称。</returns>
-    public static string GetGeneratedEnumArgumentTypeName(this ITypeSymbol symbol)
+    public static string GetEnumParserName(this ITypeSymbol symbol)
     {
         return symbol.GetSymbolInfoAsCommandProperty().AsEnumSymbol() is { } enumTypeSymbol
-            ? $"__GeneratedEnumArgument__{enumTypeSymbol.ToDisplayString().Replace('.', '_')}__"
+            ? $"ParseEnum__{enumTypeSymbol.ToDisplayString().Replace('.', '_')}__"
             : symbol.ToDisplayString();
     }
 

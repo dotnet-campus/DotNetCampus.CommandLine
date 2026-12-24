@@ -562,17 +562,17 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
         return new DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41Builder(commandLine).Build();
     }
 
-    private global::DotNetCampus.Cli.Compiler.BooleanArgument IsDebugMode = new();
+    private global::DotNetCampus.Cli.Compiler.BooleanArgument IsDebugMode = default;
 
-    private int? TestCount = null;
+    private int? TestCount = default;
 
-    private global::DotNetCampus.Cli.Compiler.StringArgument TestName = new();
+    private string? TestName = default;
 
-    private global::DotNetCampus.Cli.Compiler.StringArgument TestCategory = new();
+    private string? TestCategory = default;
 
-    private __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__ DetailLevel = new();
+    private global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? DetailLevel = default;
 
-    private global::DotNetCampus.Cli.Compiler.StringListArgument TestItems = new();
+    private global::DotNetCampus.Cli.Compiler.StringListArgument TestItems = default;
 
     public global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 Build()
     {
@@ -724,13 +724,13 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
                 global::DotNetCampus.Cli.Compiler.NumberArgument.AssignTo(ref TestCount, value);
                 break;
             case 2:
-                TestName = TestName.Assign(value);
+                TestName = value.ToString();
                 break;
             case 3:
-                TestCategory = TestCategory.Assign(value);
+                TestCategory = value.ToString();
                 break;
             case 4:
-                DetailLevel = DetailLevel.Assign(value);
+                DetailLevel = ParseEnum__DotNetCampus_Cli_Performance_Fakes_DetailLevel__(value);
                 break;
             case 5:
                 TestItems = TestItems.Append(value);
@@ -755,15 +755,15 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
         // 1. There is no [RawArguments] property to be assigned.
 
         // 2. [Option]
-        if (TestName.ToString() is { } o0)
+        if (TestName is { } o0)
         {
             result.TestName = o0;
         }
-        if (TestCategory.ToString() is { } o1)
+        if (TestCategory is { } o1)
         {
             result.TestCategory = o1;
         }
-        if (DetailLevel.ToEnum() is { } o2)
+        if (DetailLevel is { } o2)
         {
             result.DetailLevel = o2;
         }
@@ -779,46 +779,22 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
     }
 
     /// <summary>
-    /// Provides parsing and assignment for the enum type <see cref="global::DotNetCampus.Cli.Performance.Fakes.DetailLevel"/>.
+    /// Parses a value of the enum type <see cref="global::DotNetCampus.Cli.Performance.Fakes.DetailLevel"/>.
     /// </summary>
-    private readonly record struct __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__
+    private static global::DotNetCampus.Cli.Performance.Fakes.DetailLevel ParseEnum__DotNetCampus_Cli_Performance_Fakes_DetailLevel__(ReadOnlySpan<char> value)
     {
-        /// <summary>
-        /// Indicates whether to ignore exceptions when parsing fails.
-        /// </summary>
-        public bool IgnoreExceptions { get; init; }
-
-        /// <summary>
-        /// Stores the parsed enum value.
-        /// </summary>
-        private global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? Value { get; init; }
-
-        /// <summary>
-        /// Assigns a value when a command line input is parsed.
-        /// </summary>
-        /// <param name="value">The parsed string value.</param>
-        public __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__ Assign(ReadOnlySpan<char> value)
+        Span<char> lowerValue = stackalloc char[value.Length];
+        for (var i = 0; i < value.Length; i++)
         {
-            Span<char> lowerValue = stackalloc char[value.Length];
-            for (var i = 0; i < value.Length; i++)
-            {
-                lowerValue[i] = char.ToLowerInvariant(value[i]);
-            }
-            global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? newValue = lowerValue switch
-            {
-                "low" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Low,
-                "medium" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Medium,
-                "high" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.High,
-                _ when IgnoreExceptions => null,
-                _ => throw new global::DotNetCampus.Cli.Exceptions.CommandLineParseValueException($"Cannot convert '{value.ToString()}' to enum type 'DotNetCampus.Cli.Performance.Fakes.DetailLevel'."),
-            };
-            return this with { Value = newValue };
+            lowerValue[i] = char.ToLowerInvariant(value[i]);
         }
-
-        /// <summary>
-        /// Converts the parsed value to the enum type.
-        /// </summary>
-        public global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? ToEnum() => Value;
+        return lowerValue switch
+        {
+            "low" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Low,
+            "medium" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Medium,
+            "high" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.High,
+            _ => throw new global::DotNetCampus.Cli.Exceptions.CommandLineParseValueException($"Cannot convert '{value.ToString()}' to enum type 'DotNetCampus.Cli.Performance.Fakes.DetailLevel'."),
+        };
     }
 }
 ```

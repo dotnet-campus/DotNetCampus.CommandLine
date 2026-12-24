@@ -93,7 +93,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
                 .AddMethodDeclaration(
                     $"private {model.CommandObjectType.ToUsingString()} BuildDefault(global::DotNetCampus.Cli.CommandLine commandLine)",
                     m => GenerateBuildDefaultCode(m, model))
-                .AddRawMembers(model.EnumerateEnumPropertyTypes().Select(GenerateEnumDeclarationCode))
+                .AddRawMembers(model.EnumerateEnumPropertyTypes().Select(GenerateEnumParserCode))
             );
         return builder.ToString();
     }
@@ -201,25 +201,37 @@ public class ModelBuilderGenerator : IIncrementalGenerator
 
     private static string EscapeString(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
-    private string GenerateArgumentPropertyCode(PropertyGeneratingModel model)
-    {
-        // int? a = new();      // 0，HasValue 为 true
-        // int? b = new int?(); // null，HasValue 为 false
-        // 因此，避免使用前者。
-        var initializer = model.Type.AsCommandValueKind() is CommandValueKind.Number ? "null" : "new()";
-        return $"private {GetArgumentPropertyTypeName(model)} {model.PropertyName} = {initializer};";
-    }
+    private string GenerateArgumentPropertyCode(PropertyGeneratingModel model) =>
+        $"private {GetArgumentPropertyTypeName(model)} {model.PropertyName} = default;";
 
-    private string GetArgumentPropertyTypeName(PropertyGeneratingModel model) => model.Type.AsCommandValueKind() switch
+    private static string? GetDirectStorageType(CommandPropertyTypeInfo type) => type.Kind switch
     {
-        CommandValueKind.Boolean => "global::DotNetCampus.Cli.Compiler.BooleanArgument",
-        CommandValueKind.Number => $"{model.Type.GetSymbolInfoAsCommandProperty().GetSimpleName()}?",
-        CommandValueKind.Enum => model.Type.GetGeneratedEnumArgumentTypeName(),
-        CommandValueKind.String => "global::DotNetCampus.Cli.Compiler.StringArgument",
-        CommandValueKind.List => "global::DotNetCampus.Cli.Compiler.StringListArgument",
-        CommandValueKind.Dictionary => "global::DotNetCampus.Cli.Compiler.StringDictionaryArgument",
-        _ => "global::DotNetCampus.Cli.Compiler.ErrorArgument",
+        CommandValueKind.Number => $"{type.GetSimpleName()}?",
+        CommandValueKind.String when type.TypeSymbol.SpecialType == SpecialType.System_String => "string?",
+        CommandValueKind.Enum => $"{type.TypeSymbol.ToGlobalDisplayString()}?",
+        CommandValueKind.List => type.GetGeneratedNotAbstractTypeName() switch
+        {
+            "Collection" => "global::System.Collections.Generic.List<string>?",
+            "HashSet" => "global::System.Collections.Generic.HashSet<string>?",
+            "SortedSet" => "global::System.Collections.Generic.SortedSet<string>?",
+            _ => null,
+        },
+        _ => null,
     };
+
+    private static string GetArgumentPropertyTypeName(PropertyGeneratingModel model)
+    {
+        var type = model.Type.GetSymbolInfoAsCommandProperty();
+        return GetDirectStorageType(type) ?? type.Kind switch
+        {
+            CommandValueKind.Boolean => "global::DotNetCampus.Cli.Compiler.BooleanArgument",
+            CommandValueKind.String => "global::DotNetCampus.Cli.Compiler.CharArgument",
+            CommandValueKind.List => "global::DotNetCampus.Cli.Compiler.StringListArgument",
+            CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => "global::DotNetCampus.Cli.Compiler.KeyValuePairArgument?",
+            CommandValueKind.Dictionary => "global::DotNetCampus.Cli.Compiler.StringDictionaryArgument",
+            _ => "global::DotNetCampus.Cli.Compiler.ErrorArgument",
+        };
+    }
 
     private static string GenerateBuildCode(CommandObjectGeneratingModel model) => $$"""
     public {{model.CommandObjectType.ToUsingString()}} Build(global::DotNetCampus.Cli.Compiler.CommandRunningContext context)
@@ -379,8 +391,14 @@ return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("
 
     private string GenerateAssignPropertyValueCode(PropertyGeneratingModel model)
     {
-        var assign = model.Type.AsCommandValueKind() switch
+        var type = model.Type.GetSymbolInfoAsCommandProperty();
+        var assign = type.Kind switch
         {
+            CommandValueKind.String when type.TypeSymbol.SpecialType == SpecialType.System_String => $"{model.PropertyName} = value.ToString();",
+            CommandValueKind.String => $"{model.PropertyName}.Assign(value);",
+            CommandValueKind.Enum => $"{model.PropertyName} = {model.Type.GetEnumParserName()}(value);",
+            CommandValueKind.List when GetDirectStorageType(type) is not null => $"({model.PropertyName} ??= new()).Add(value.ToString());",
+            CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => $"({model.PropertyName} ??= new()).Append(key, value);",
             CommandValueKind.Number => $"global::DotNetCampus.Cli.Compiler.NumberArgument.AssignTo(ref {model.PropertyName}, value);",
             CommandValueKind.List => $"{model.PropertyName} = {model.PropertyName}.Append(value);",
             CommandValueKind.Dictionary => $"{model.PropertyName} = {model.PropertyName}.Append(key, value);",
@@ -534,8 +552,8 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
 
         var toTarget = model.Type.GetGeneratedNotAbstractTypeName();
         var kind = model.Type.AsCommandValueKind();
-        var isString = kind is CommandValueKind.String;
-        var isList = kind is CommandValueKind.List or CommandValueKind.Dictionary;
+        var isString = model.Type.SpecialType == SpecialType.System_String;
+        var isList = (kind is CommandValueKind.List or CommandValueKind.Dictionary) && toTarget != "KeyValuePair";
         var supportCollectionExpression = model.Type.SupportCollectionExpression(false);
         var fallback = (model.IsRequired, model.IsInitOnly, model.IsNullable, isList) switch
         {
@@ -548,6 +566,7 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
                 _ => "",
             },
             (_, true, true, _) => "null",
+            (_, true, false, true) when toTarget == "HashSet" => "new global::System.Collections.Generic.HashSet<string>()",
             (_, true, false, true) => supportCollectionExpression
                 ? "[]"
                 : $"new {GetArgumentPropertyTypeName(model)}().To{toTarget}(true)",
@@ -565,9 +584,14 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
     }
 
     private static string GenerateReadArgument(PropertyGeneratingModel model, string toTarget) =>
-        model.Type.AsCommandValueKind() is CommandValueKind.Number
-            ? model.PropertyName
-            : $"{model.PropertyName}.To{toTarget}()";
+        toTarget switch
+        {
+            "KeyValuePair" => $"{model.PropertyName}?.ToKeyValuePair()",
+            // Collection 可以直接包装已经填充的 List，避免复制所有元素。
+            "Collection" => $"({model.PropertyName} is null ? null : new global::System.Collections.ObjectModel.Collection<string>({model.PropertyName}))",
+            _ when GetDirectStorageType(model.Type.GetSymbolInfoAsCommandProperty()) is not null => model.PropertyName,
+            _ => $"{model.PropertyName}.To{toTarget}()",
+        };
 
     private string GenerateSetProperty(PropertyGeneratingModel model, int modelIndex)
     {
@@ -600,49 +624,25 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
             : $"result.{assignment};";
     }
 
-    private string GenerateEnumDeclarationCode(ITypeSymbol enumType)
+    private string GenerateEnumParserCode(ITypeSymbol enumType)
     {
         var enumNames = enumType.GetMembers().OfType<IFieldSymbol>().Select(x => x.Name);
         return $$"""
 /// <summary>
-/// Provides parsing and assignment for the enum type <see cref="{{enumType.ToGlobalDisplayString()}}"/>.
+/// Parses a value of the enum type <see cref="{{enumType.ToGlobalDisplayString()}}"/>.
 /// </summary>
-private readonly record struct {{enumType.GetGeneratedEnumArgumentTypeName()}}
+private static {{enumType.ToGlobalDisplayString()}} {{enumType.GetEnumParserName()}}(ReadOnlySpan<char> value)
 {
-    /// <summary>
-    /// Indicates whether to ignore exceptions when parsing fails.
-    /// </summary>
-    public bool IgnoreExceptions { get; init; }
-
-    /// <summary>
-    /// Stores the parsed enum value.
-    /// </summary>
-    private {{enumType.ToUsingString()}}? Value { get; init; }
-
-    /// <summary>
-    /// Assigns a value when a command line input is parsed.
-    /// </summary>
-    /// <param name="value">The parsed string value.</param>
-    public {{enumType.GetGeneratedEnumArgumentTypeName()}} Assign(ReadOnlySpan<char> value)
+    Span<char> lowerValue = stackalloc char[value.Length];
+    for (var i = 0; i < value.Length; i++)
     {
-        Span<char> lowerValue = stackalloc char[value.Length];
-        for (var i = 0; i < value.Length; i++)
-        {
-            lowerValue[i] = char.ToLowerInvariant(value[i]);
-        }
-        {{enumType.ToUsingString()}}? newValue = lowerValue switch
-        {
-    {{string.Join("\n    ", enumNames.Select(x => $"        \"{x.ToLowerInvariant()}\" => {enumType.ToUsingString()}.{x},"))}}
-            _ when IgnoreExceptions => null,
-            _ => throw new global::DotNetCampus.Cli.Exceptions.CommandLineParseValueException($"Cannot convert '{value.ToString()}' to enum type '{{enumType.ToDisplayString()}}'."),
-        };
-        return this with { Value = newValue };
+        lowerValue[i] = char.ToLowerInvariant(value[i]);
     }
-
-    /// <summary>
-    /// Converts the parsed value to the enum type.
-    /// </summary>
-    public {{enumType.ToUsingString()}}? To{{enumType.GetGeneratedNotAbstractTypeName()}}() => Value;
+    return lowerValue switch
+    {
+{{string.Join("\n", enumNames.Select(x => $"        \"{x.ToLowerInvariant()}\" => {enumType.ToGlobalDisplayString()}.{x},"))}}
+        _ => throw new global::DotNetCampus.Cli.Exceptions.CommandLineParseValueException($"Cannot convert '{value.ToString()}' to enum type '{{enumType.ToDisplayString()}}'."),
+    };
 }
 """;
     }
