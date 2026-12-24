@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace DotNetCampus.CommandLine.Generators.Models;
 
-internal sealed record OptionalArgumentPropertyGeneratingModel : PropertyGeneratingModel
+internal sealed record OptionalArgumentPropertyGeneratingModel : ArgumentPropertyGeneratingModel
 {
     private OptionalArgumentPropertyGeneratingModel(IPropertySymbol propertySymbol) : base(propertySymbol)
     {
@@ -21,8 +21,6 @@ internal sealed record OptionalArgumentPropertyGeneratingModel : PropertyGenerat
     public required string? ValueName { get; init; }
 
     public required string? Description { get; init; }
-
-    public int PropertyIndex { get; set; } = -1;
 
     /// <summary>
     /// 返回开发者定义的长选项名称列表，按定义顺序返回。<br/>

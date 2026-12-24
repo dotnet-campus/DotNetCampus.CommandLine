@@ -31,3 +31,15 @@ internal abstract record PropertyGeneratingModel
 
     public bool IsValueType { get; }
 }
+
+/// <summary>
+/// 表示可参与命令行参数匹配与赋值的属性模型（选项或位置参数）。
+/// </summary>
+internal abstract record ArgumentPropertyGeneratingModel : PropertyGeneratingModel
+{
+    protected ArgumentPropertyGeneratingModel(IPropertySymbol property) : base(property)
+    {
+    }
+
+    public int PropertyIndex { get; set; } = -1;
+}
