@@ -342,99 +342,135 @@ public class ModelBuilderGenerator : IIncrementalGenerator
             """;
     }
 
-    private void GenerateMatchLongOptionCode(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
+    private const string NoOptionMatch = "return global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch.NotMatch;";
+    private const string IgnoreCase = "global::System.StringComparison.OrdinalIgnoreCase";
+
+    private static void GenerateMatchLongOptionCode(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
     {
-        var optionProperties = model.OptionProperties;
-        builder
-            .Condition(optionProperties.Count is 0, b => b
-                .AddRawStatement("// 没有长名称选项，无需匹配。"))
-            .Otherwise(b => b
-                .AddRawStatement("// 1. 先匹配 kebab-case 命名法（原样字符串）")
-                .AddBracketScope("if (namingPolicy.SupportsOrdinal())", s => s
-                    .AddRawStatement("// 1.1 先快速原字符匹配一遍（能应对规范命令行大小写，并优化 DotNet / GNU 风格的性能）。")
-                    .AddBracketScope("switch (longOption)", c => c
-                        .AddRawStatements(optionProperties.Select(x => GenerateLongOptionCaseCode(x, x.GetOrdinalLongNames()))))
-                    .AddLineSeparator()
-                    .AddRawStatement("// 1.2 再按指定大小写匹配一遍（能应对不规范命令行大小写）。")
-                    .AddDefaultStringComparisonIfNeeded(optionProperties)
-                    .AddRawStatements(optionProperties.Select(x => GenerateLongOptionEqualsCode(x, x.GetOrdinalLongNames()))))
-                .AddLineSeparator()
-                .AddRawStatement("// 2. 再匹配其他命名法（能应对所有不规范命令行大小写，并支持所有风格）。")
-                .AddBracketScope("if (namingPolicy.SupportsPascalCase())", s => s
-                    .AddDefaultStringComparisonIfNeeded(optionProperties)
-                    .AddRawStatements(optionProperties.Select(x => GenerateLongOptionEqualsCode(x, x.GetPascalCaseLongNames()))))
-                .AddLineSeparator())
-            .EndCondition()
-            .AddRawStatement("return global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch.NotMatch;");
-
-        static string GenerateLongOptionCaseCode(OptionalArgumentPropertyGeneratingModel model, IReadOnlyList<string> names)
+        var options = model.OptionProperties;
+        if (options.Count == 0)
         {
-            return string.Join("\n", names.Select(name => $"""
-            case "{name}":
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof({model.PropertyName}), {model.PropertyIndex}, {model.Type.AsCommandValueKind().ToCommandValueTypeName()});
-            """));
+            builder.AddRawStatement(NoOptionMatch);
+            return;
         }
 
-        static string GenerateLongOptionEqualsCode(OptionalArgumentPropertyGeneratingModel model, IReadOnlyList<string> names)
+        var ordinal = new List<(OptionalArgumentPropertyGeneratingModel Option, string Name)>();
+        var pascal = new List<OptionCheck>();
+        foreach (var option in options)
         {
-            return string.Join("\n", names.Select(name => $$"""
-            if (longOption.Equals("{{name}}".AsSpan(), {{model.GetStringComparisonExpression()}}))
+            var names = option.GetOrdinalLongNames();
+            foreach (var name in names)
             {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof({{model.PropertyName}}), {{model.PropertyIndex}}, {{model.Type.AsCommandValueKind().ToCommandValueTypeName()}});
+                ordinal.Add((option, name));
             }
-            """));
+            foreach (var name in option.GetPascalCaseLongNames())
+            {
+                var guard = GetPascalCaseGuard(names, name, option.CaseSensitive);
+                pascal.Add(new OptionCheck(option, name, option.GetStringComparisonExpression(), guard));
+            }
         }
+
+        builder
+            .AddRawStatement("var supportsOrdinal = namingPolicy.SupportsOrdinal();")
+            .AddBracketScope("if (supportsOrdinal)", s => s
+                .AddBracketScope("switch (longOption)", c => c
+                    .AddRawStatements(ordinal.Select(x => GenerateOptionCase(x.Option, x.Name)))))
+            .AddRawStatement("return MatchFallback(longOption, defaultCaseSensitive, supportsOrdinal, namingPolicy.SupportsPascalCase());")
+            .AddLineSeparator()
+            .AddBracketScope("static global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchFallback(ReadOnlySpan<char> longOption, bool defaultCaseSensitive, bool supportsOrdinal, bool supportsPascalCase)", f =>
+            {
+                if (ordinal.Any(x => x.Option.CaseSensitive != true))
+                {
+                    f.AddBracketScope("if (supportsOrdinal)", s => AddIgnoreCaseChecks(s, "longOption", ordinal));
+                }
+                f.AddBracketScope("if (supportsPascalCase)", s =>
+                {
+                    s.AddDefaultStringComparisonIfNeeded(pascal.Select(x => x.Option));
+                    AddChecks(s, "longOption", pascal);
+                });
+                f.AddRawStatement(NoOptionMatch);
+            });
     }
 
-    private void GenerateMatchShortOptionCode(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
+    // 只有同一选项的原名已覆盖该比较时才跳过。仅大小写不同的 ASCII 名称在区分大小写时仍需匹配。
+    private static string? GetPascalCaseGuard(IReadOnlyList<string> names, string name, bool? caseSensitive)
     {
-        var optionProperties = model.OptionProperties;
-        var hasShortName = optionProperties.SelectMany(x => x.GetShortNames()).Any();
-        builder
-            .Condition(!hasShortName, b => b
-                .AddRawStatement("// 没有短名称选项，无需匹配。"))
-            .Otherwise(b => b
-                .AddRawStatement("// 1. 先快速原字符匹配一遍（能应对规范命令行大小写，并优化 DotNet / GNU 风格的性能）。")
-                .AddBracketScope("switch (shortOption)", s => s
-                    .AddRawStatements(optionProperties.Select(x => GenerateOptionCaseCode(x, x.GetShortNames()))))
-                .AddLineSeparator()
-                .AddDefaultStringComparisonIfNeeded(optionProperties)
-                .AddLineSeparator()
-                .AddRawStatement("// 2. 再按指定大小写指定命名法匹配一遍（能应对不规范命令行大小写）。")
-                .AddRawStatements(optionProperties.Select(x => GenerateOptionEqualsCode(x, x.GetShortNames())))
-                .AddLineSeparator())
-            .EndCondition()
-            .AddRawStatement("return global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch.NotMatch;");
-
-        static string GenerateOptionCaseCode(OptionalArgumentPropertyGeneratingModel model, IReadOnlyList<string> names)
+        if (names.Contains(name, StringComparer.Ordinal))
         {
-            if (names.Count == 0)
+            return "!supportsOrdinal";
+        }
+        if (caseSensitive != true && name.All(c => c <= 127)
+            && names.Any(n => n.All(c => c <= 127) && string.Equals(n, name, StringComparison.OrdinalIgnoreCase)))
+        {
+            return caseSensitive == false ? "!supportsOrdinal" : "!supportsOrdinal || defaultCaseSensitive";
+        }
+        return null;
+    }
+
+    private static void GenerateMatchShortOptionCode(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
+    {
+        var names = model.OptionProperties.SelectMany(x => x.GetShortNames().Select(name => (Option: x, Name: name))).ToArray();
+        if (names.Length > 0)
+        {
+            builder.AddBracketScope("switch (shortOption)", s => s
+                .AddRawStatements(names.Select(x => GenerateOptionCase(x.Option, x.Name))));
+            AddIgnoreCaseChecks(builder, "shortOption", names);
+        }
+        builder.AddRawStatement(NoOptionMatch);
+    }
+
+    private static string GenerateOptionCase(OptionalArgumentPropertyGeneratingModel option, string name) => $"""
+        case "{name}":
+            {GenerateOptionReturn(option)}
+        """;
+
+    private static string GenerateOptionReturn(OptionalArgumentPropertyGeneratingModel option) =>
+        $"return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof({option.PropertyName}), {option.PropertyIndex}, {option.Type.AsCommandValueKind().ToCommandValueTypeName()});";
+
+    private readonly record struct OptionCheck(OptionalArgumentPropertyGeneratingModel Option, string Name, string Comparison, string? Guard);
+
+    private static void AddIgnoreCaseChecks<TBuilder>(TBuilder builder, string input,
+        IEnumerable<(OptionalArgumentPropertyGeneratingModel Option, string Name)> names) where TBuilder : IAllowStatements
+    {
+        var checks = names.Where(x => x.Option.CaseSensitive != true).Select(x =>
+            new OptionCheck(x.Option, x.Name, IgnoreCase, x.Option.CaseSensitive is null ? "!defaultCaseSensitive" : null));
+        AddChecks(builder, input, checks.ToArray());
+    }
+
+    private static void AddChecks<TBuilder>(TBuilder builder, string input, IReadOnlyList<OptionCheck> checks)
+        where TBuilder : IAllowStatements
+    {
+        // 仅合并相邻的相同条件，避免改变名称冲突时的匹配优先级。
+        for (var i = 0; i < checks.Count;)
+        {
+            var guard = checks[i].Guard;
+            if (guard is null)
             {
-                return $"""
-            // 属性 {model.PropertyName} 没有短名称，无需匹配。
-            """;
+                builder.AddRawStatement(GenerateCheck(checks[i++]));
+                continue;
             }
-            return string.Join("\n", names.Select(name => $"""
-            case "{name}":
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof({model.PropertyName}), {model.PropertyIndex}, {model.Type.AsCommandValueKind().ToCommandValueTypeName()});
-            """));
+
+            var start = i;
+            while (i < checks.Count && checks[i].Guard == guard)
+            {
+                i++;
+            }
+            var end = i;
+            builder.AddBracketScope($"if ({guard})", s =>
+            {
+                for (var j = start; j < end; j++)
+                {
+                    s.AddRawStatement(GenerateCheck(checks[j]));
+                }
+            });
         }
 
-        static string GenerateOptionEqualsCode(OptionalArgumentPropertyGeneratingModel model, IReadOnlyList<string> names)
-        {
-            if (names.Count == 0)
+        string GenerateCheck(OptionCheck check) => $$"""
+            if ({{input}}.Equals("{{check.Name}}".AsSpan(), {{check.Comparison}}))
             {
-                return $"""
-            // 属性 {model.PropertyName} 没有短名称，无需匹配。
+                {{GenerateOptionReturn(check.Option)}}
+            }
             """;
-            }
-            return string.Join("\n", names.Select(name => $$"""
-            if (shortOption.Equals("{{name}}".AsSpan(), {{model.GetStringComparisonExpression()}}))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof({{model.PropertyName}}), {{model.PropertyIndex}}, {{model.Type.AsCommandValueKind().ToCommandValueTypeName()}});
-            }
-            """));
-        }
     }
 
     private void GenerateMatchPositionalArgumentsCode(MethodDeclarationSourceTextBuilder builder,
@@ -819,7 +855,7 @@ file static class Extensions
     }
 
     public static TBuilder AddDefaultStringComparisonIfNeeded<TBuilder>(this TBuilder builder,
-        IReadOnlyList<OptionalArgumentPropertyGeneratingModel> optionProperties)
+        IEnumerable<OptionalArgumentPropertyGeneratingModel> optionProperties)
         where TBuilder : IAllowStatements
     {
         var needStringComparison = optionProperties.Any(x => x.CaseSensitive is null);

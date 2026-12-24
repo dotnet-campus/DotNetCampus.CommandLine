@@ -63,6 +63,48 @@ public class OptionCaseSensitiveTests
         Assert.AreEqual("value", options.OptionName1);
     }
 
+    [TestMethod]
+    [DataRow("PRINT", false, CommandNamingPolicy.Both, nameof(MixedOptions.Exact))]
+    [DataRow("pRiNt", false, CommandNamingPolicy.Both, nameof(MixedOptions.Default))]
+    [DataRow("pRiNt", true, CommandNamingPolicy.Both, nameof(MixedOptions.Insensitive))]
+    [DataRow("Print", true, CommandNamingPolicy.PascalCase, nameof(MixedOptions.Default))]
+    [DataRow("Print", true, CommandNamingPolicy.Both, nameof(MixedOptions.Insensitive))]
+    [DataRow("Alias", true, CommandNamingPolicy.Both, nameof(MixedOptions.Default))]
+    [DataRow("Alias", true, CommandNamingPolicy.Ordinal, "")]
+    [DataRow("TwoWords", false, CommandNamingPolicy.Both, nameof(MixedOptions.Exact))]
+    [DataRow("TwoWords", false, CommandNamingPolicy.PascalCase, nameof(MixedOptions.Default))]
+    [DataRow("twowords", true, CommandNamingPolicy.Both, "")]
+    [DataRow("unknown", false, CommandNamingPolicy.Both, "")]
+    public void LongOptionPriority(string name, bool caseSensitive, CommandNamingPolicy policy, string expected)
+    {
+        var builder = new OptionCaseSensitiveTests_MixedOptionsBuilder();
+        Assert.AreEqual(expected, builder.MatchLongOption(name, caseSensitive, policy).PropertyName);
+    }
+
+    [TestMethod]
+    [DataRow("P", false, nameof(MixedOptions.Exact))]
+    [DataRow("A", true, "")]
+    [DataRow("A", false, nameof(MixedOptions.Default))]
+    [DataRow("I", true, nameof(MixedOptions.Insensitive))]
+    [DataRow("e", false, "")]
+    public void ShortOptionPriority(string name, bool caseSensitive, string expected)
+    {
+        var builder = new OptionCaseSensitiveTests_MixedOptionsBuilder();
+        Assert.AreEqual(expected, builder.MatchShortOption(name, caseSensitive).PropertyName);
+    }
+
+    public record MixedOptions
+    {
+        [Option(new[] { "p", "a" }, new[] { "print", "alias", "two-words" })]
+        public bool Default { get; init; }
+
+        [Option('i', "PrInt", CaseSensitive = false)]
+        public bool Insensitive { get; init; }
+
+        [Option(new[] { "P", "E" }, new[] { "PRINT", "TwoWords" }, CaseSensitive = true)]
+        public bool Exact { get; init; }
+    }
+
     public record TestOptions
     {
         [Option("option-name1")]
