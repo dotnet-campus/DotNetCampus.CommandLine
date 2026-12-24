@@ -1,3 +1,4 @@
+using DotNetCampus.CommandLine.Generators.ModelBuilding;
 using Microsoft.CodeAnalysis;
 
 namespace DotNetCampus.CommandLine.Generators.Models;
@@ -39,7 +40,10 @@ internal abstract record ArgumentPropertyGeneratingModel : PropertyGeneratingMod
 {
     protected ArgumentPropertyGeneratingModel(IPropertySymbol property) : base(property)
     {
+        Binding = PropertyBinding.Create(property);
     }
+
+    public PropertyBinding Binding { get; }
 
     public int PropertyIndex { get; set; } = -1;
 }

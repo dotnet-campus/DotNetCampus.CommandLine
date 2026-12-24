@@ -109,6 +109,7 @@ public class ArgumentAssignmentTests
     }
 
     [TestMethod]
+    [DataRow("default", TestEnum.@default, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level default")]
     [DataRow("ÉTÉ", TestEnum.Été, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level ÉTÉ")]
     [DataRow("σ", TestEnum.Σ, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level σ")]
     [DataRow("Σ", TestEnum.Σ, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level Σ")]
@@ -271,5 +272,6 @@ public class ArgumentAssignmentTests
         ValueB,
         Été,
         Σ,
+        @default,
     }
 }

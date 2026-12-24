@@ -11,7 +11,7 @@ internal static class ObjectConstructionEmitter
 {
     public static IEnumerable<string> GenerateBackingFields(CommandObjectGeneratingModel model) =>
         model.EnumerateDistinctArgumentProperties()
-            .Select(p => $"private {PropertyBinding.Create(p).FieldType} {p.PropertyName};");
+            .Select(p => $"private {p.Binding.FieldType} {p.PropertyName};");
 
     public static void EmitAssignPropertyValue(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
     {
@@ -25,12 +25,12 @@ internal static class ObjectConstructionEmitter
 
     public static void EmitBuildCore(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
     {
-        var initRaw = model.RawArgumentsProperties.Where(x => x.IsRequiredOrInit).ToList();
-        var initOptions = model.OptionProperties.Where(x => x.IsRequiredOrInit).ToList();
-        var initPositionals = model.PositionalArgumentProperties.Where(x => x.IsRequiredOrInit).ToList();
-        var setRaw = model.RawArgumentsProperties.Where(x => !x.IsRequiredOrInit).ToList();
-        var setOptions = model.OptionProperties.Where(x => !x.IsRequiredOrInit).ToList();
-        var setPositionals = model.PositionalArgumentProperties.Where(x => !x.IsRequiredOrInit).ToList();
+        var initRaw = model.RawArgumentsProperties.Where(x => x.IsRequiredOrInit);
+        var initOptions = model.OptionProperties.Where(x => x.IsRequiredOrInit);
+        var initPositionals = model.PositionalArgumentProperties.Where(x => x.IsRequiredOrInit);
+        var setRaw = model.RawArgumentsProperties.Where(x => !x.IsRequiredOrInit);
+        var setOptions = model.OptionProperties.Where(x => !x.IsRequiredOrInit);
+        var setPositionals = model.PositionalArgumentProperties.Where(x => !x.IsRequiredOrInit);
 
         builder
             .AddBracketScope($"var result = new {model.CommandObjectType.ToUsingString()}", "{", "};", c => c
@@ -51,11 +51,7 @@ internal static class ObjectConstructionEmitter
 
     public static void EmitBuildDefault(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
     {
-        var initRaw = model.RawArgumentsProperties.Where(x => x.IsRequiredOrInit).ToList();
-        var initOptions = model.OptionProperties.Where(x => x.IsRequiredOrInit).ToList();
-        var initPositionals = model.PositionalArgumentProperties.Where(x => x.IsRequiredOrInit).ToList();
-
-        if (initOptions.Any(x => x.IsRequired) || initPositionals.Any(x => x.IsRequired))
+        if (model.OptionProperties.Any(x => x.IsRequired) || model.PositionalArgumentProperties.Any(x => x.IsRequired))
         {
             builder.AddRawStatement("""
                 throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain any required option or positional argument. Command line: {commandLine}", null!);
@@ -65,65 +61,59 @@ internal static class ObjectConstructionEmitter
 
         builder
             .AddBracketScope($"var result = new {model.CommandObjectType.ToUsingString()}", "{", "};", c => c
-                .Condition(initRaw.Count is 0, b => b.Ignore())
-                .Otherwise(b => b.AddRawStatements(initRaw.Select(GenerateRawArgumentsDefaultInit)))
-                .EndCondition()
+                .AddRawStatements(model.RawArgumentsProperties.Where(x => x.IsRequiredOrInit).Select(GenerateRawArgumentsDefaultInit))
                 .AddLineSeparator()
-                .Condition(initOptions.Count is 0, b => b.Ignore())
-                .Otherwise(b => b.AddRawStatements(initOptions.Select(GenerateDefaultInitProperty)))
-                .EndCondition()
+                .AddRawStatements(model.OptionProperties.Where(x => x.IsRequiredOrInit).Select(GenerateDefaultInitProperty))
                 .AddLineSeparator()
-                .Condition(initPositionals.Count is 0, b => b.Ignore())
-                .Otherwise(b => b.AddRawStatements(initPositionals.Select(GenerateDefaultInitProperty)))
-                .EndCondition())
+                .AddRawStatements(model.PositionalArgumentProperties.Where(x => x.IsRequiredOrInit).Select(GenerateDefaultInitProperty)))
             .AddRawStatement("return result;");
     }
 
     private static string GenerateAssignCase(ArgumentPropertyGeneratingModel model)
     {
-        var binding = PropertyBinding.Create(model);
         return $"""
             case {model.PropertyIndex}:
-                {binding.AssignStatement}
+                {model.Binding.AssignStatement}
                 break;
             """;
     }
 
     private static string GenerateParsedInitProperty(ArgumentPropertyGeneratingModel model)
     {
-        var binding = PropertyBinding.Create(model);
-        var fallback = GenerateInitFallback(model, binding);
-        return $"{model.PropertyName} = {binding.ReadExpression}{(fallback is "" ? "" : $" ?? {fallback}")},";
+        var fallback = GenerateInitFallback(model);
+        return $"{model.PropertyName} = {model.Binding.ReadExpression}{(fallback is "" ? "" : $" ?? {fallback}")},";
     }
 
     private static string GenerateDefaultInitProperty(ArgumentPropertyGeneratingModel model)
     {
-        var binding = PropertyBinding.Create(model);
-        return $"{model.PropertyName} = {GenerateInitFallback(model, binding)},";
+        return $"{model.PropertyName} = {GenerateInitFallback(model)},";
     }
 
-    private static string GenerateInitFallback(ArgumentPropertyGeneratingModel model, PropertyBinding binding)
+    // 仅 required 或 init 属性进入初始化器。普通 setter 在解析到值时才调用。
+    private static string GenerateInitFallback(ArgumentPropertyGeneratingModel model)
     {
-        // 当命令行中未传入参数时，按 (required, init, nullable, isCollection) 规则决定回退行为：
-        // - required: 抛出 RequiredPropertyNotAssignedException
-        // - init & nullable: 赋值 null
-        // - init & !nullable & collection: 赋值空集合（集合永不为 null）
-        // - init & !nullable & !collection: 字符串赋值 ""，值类型赋值 default(T)
-        var isString = model.Type.SpecialType == SpecialType.System_String;
-        return (model.IsRequired, model.IsInitOnly, model.IsNullable, binding.IsCollection) switch
+        if (model.IsRequired)
         {
-            (true, _, _, _) => GenerateRequiredMissingThrow(model),
-            (_, true, true, _) => "null",
-            (_, true, false, true) => binding.EmptyCollectionExpression!,
-            (_, true, false, false) => isString ? "\"\"" : $"default({model.Type.ToDisplayString()})",
-            _ => "/* 非 init 属性，在下面单独赋值 */",
-        };
+            return GenerateRequiredMissingThrow(model);
+        }
+
+        if (model.IsNullable)
+        {
+            return "null";
+        }
+
+        if (model.Binding.EmptyCollectionExpression is { } empty)
+        {
+            return empty;
+        }
+
+        return model.Type.SpecialType == SpecialType.System_String ? "\"\"" : $"default({model.Type.ToDisplayString()})";
     }
 
     private static string GenerateRequiredMissingThrow(ArgumentPropertyGeneratingModel model) => model switch
     {
         OptionalArgumentPropertyGeneratingModel option =>
-            $"throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($\"The command line arguments doesn't contain a required option '{option.GetOrdinalLongNames()[0]}'. Command line: {{commandLine}}\", \"{option.PropertyName}\")",
+            $"throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($\"The command line arguments doesn't contain a required option '{option.OrdinalLongNames[0]}'. Command line: {{commandLine}}\", \"{option.PropertyName}\")",
         PositionalArgumentPropertyGeneratingModel positional =>
             $"throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($\"The command line arguments doesn't contain a required positional argument at index {positional.Index}. Command line: {{commandLine}}\", \"{positional.PropertyName}\")",
         _ => "",
@@ -131,7 +121,6 @@ internal static class ObjectConstructionEmitter
 
     private static string GenerateSetProperty(ArgumentPropertyGeneratingModel model, int modelIndex)
     {
-        var binding = PropertyBinding.Create(model);
         var variablePrefix = model switch
         {
             OptionalArgumentPropertyGeneratingModel => "o",
@@ -139,7 +128,7 @@ internal static class ObjectConstructionEmitter
             _ => "",
         };
         return $$"""
-            if ({{binding.ReadExpression}} is { } {{variablePrefix}}{{modelIndex}})
+            if ({{model.Binding.ReadExpression}} is { } {{variablePrefix}}{{modelIndex}})
             {
                 result.{{model.PropertyName}} = {{variablePrefix}}{{modelIndex}};
             }

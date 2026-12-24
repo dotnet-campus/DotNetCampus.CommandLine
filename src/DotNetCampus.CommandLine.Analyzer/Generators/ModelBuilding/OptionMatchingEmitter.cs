@@ -48,7 +48,7 @@ internal static class OptionMatchingEmitter
     public static void EmitMatchShortOption(MethodDeclarationSourceTextBuilder builder, CommandObjectGeneratingModel model)
     {
         var names = model.OptionProperties
-            .SelectMany(x => x.GetShortNames().Select(name => (Option: x, Name: name)))
+            .SelectMany(x => x.ShortNames.Select(name => (Option: x, Name: name)))
             .ToArray();
         if (names.Length > 0)
         {
@@ -66,12 +66,12 @@ internal static class OptionMatchingEmitter
         var pascal = new List<OptionCheck>();
         foreach (var option in options)
         {
-            var names = option.GetOrdinalLongNames();
+            var names = option.OrdinalLongNames;
             foreach (var name in names)
             {
                 ordinal.Add((option, name));
             }
-            foreach (var name in option.GetPascalCaseLongNames())
+            foreach (var name in option.PascalCaseLongNames)
             {
                 var guard = GetPascalCaseGuard(names, name, option.CaseSensitive);
                 pascal.Add(new OptionCheck(option, name, GetStringComparisonExpression(option), guard));
@@ -187,14 +187,14 @@ internal static class OptionMatchingEmitter
     };
 
     private static string GenerateCheck(string input, OptionCheck check) => $$"""
-        if ({{input}}.Equals("{{check.Name}}".AsSpan(), {{check.Comparison}}))
+        if ({{input}}.Equals({{check.Name.ToStringLiteral()}}.AsSpan(), {{check.Comparison}}))
         {
             {{GenerateOptionReturn(check.Option)}}
         }
         """;
 
     private static string GenerateOptionCase(OptionalArgumentPropertyGeneratingModel option, string name) => $"""
-        case "{name}":
+        case {name.ToStringLiteral()}:
             {GenerateOptionReturn(option)}
         """;
 

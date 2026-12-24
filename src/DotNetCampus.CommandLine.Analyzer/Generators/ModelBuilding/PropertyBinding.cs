@@ -13,12 +13,10 @@ internal readonly record struct PropertyBinding(
     string ReadExpression,
     string? EmptyCollectionExpression)
 {
-    public bool IsCollection => EmptyCollectionExpression is not null;
-
-    public static PropertyBinding Create(PropertyGeneratingModel model)
+    public static PropertyBinding Create(IPropertySymbol property)
     {
-        var type = model.Type.GetSymbolInfoAsCommandProperty();
-        var name = model.PropertyName;
+        var type = property.Type.GetSymbolInfoAsCommandProperty();
+        var name = property.Name;
         var field = $"this.{name}";
 
         return type.Kind switch
@@ -50,11 +48,11 @@ internal readonly record struct PropertyBinding(
 
             CommandValueKind.Enum => new PropertyBinding(
                 FieldType: $"{type.TypeSymbol.ToGlobalDisplayString()}?",
-                AssignStatement: $"{field} = {model.Type.GetEnumParserName()}(value);",
+                AssignStatement: $"{field} = {property.Type.GetEnumParserName()}(value);",
                 ReadExpression: name,
                 EmptyCollectionExpression: null),
 
-            CommandValueKind.List => CreateListBinding(model, type, name, field),
+            CommandValueKind.List => CreateListBinding(type, name, field),
 
             CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => new PropertyBinding(
                 FieldType: "global::DotNetCampus.Cli.Compiler.KeyValuePairArgument?",
@@ -73,7 +71,6 @@ internal readonly record struct PropertyBinding(
     }
 
     private static PropertyBinding CreateListBinding(
-        PropertyGeneratingModel model,
         CommandPropertyTypeInfo type,
         string name,
         string field)
@@ -91,7 +88,7 @@ internal readonly record struct PropertyBinding(
             "ReadOnlyCollection" => $"{name}?.AsReadOnly()",
             "Collection" => $"({name} is null ? null : new global::System.Collections.ObjectModel.Collection<string>({name}))",
             "ImmutableArray" or "ImmutableList" or "ImmutableHashSet" or "ImmutableSortedSet" =>
-                GenerateImmutableListRead(model, name, target),
+                GenerateImmutableListRead(type, name, target),
             _ => name,
         };
         var emptyExpression = target switch
@@ -133,10 +130,10 @@ internal readonly record struct PropertyBinding(
             EmptyCollectionExpression: emptyExpression);
     }
 
-    private static string GenerateImmutableListRead(PropertyGeneratingModel model, string name, string target)
+    private static string GenerateImmutableListRead(CommandPropertyTypeInfo propertyType, string name, string target)
     {
         var type = $"global::System.Collections.Immutable.{target}";
-        var value = model.Type.SupportsImmutableCollectionExpression(target)
+        var value = propertyType.SupportsImmutableCollectionExpression(target)
             ? $"({type}<string>)[..{name}]"
             : $"{type}.CreateRange({name})";
         return $"({name} is null ? ({type}<string>?)null : {value})";

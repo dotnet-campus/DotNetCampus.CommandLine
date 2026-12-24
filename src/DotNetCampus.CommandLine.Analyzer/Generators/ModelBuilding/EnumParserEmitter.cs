@@ -1,5 +1,6 @@
 using DotNetCampus.CommandLine.Generators.Models;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace DotNetCampus.CommandLine.Generators.ModelBuilding;
 
@@ -17,7 +18,8 @@ internal static class EnumParserEmitter
         var cases = enumType.GetMembers().OfType<IFieldSymbol>().Select(field =>
         {
             var lowerName = field.Name.ToLowerInvariant();
-            return $"        {lowerName.Length} when global::DotNetCampus.Cli.Compiler.EnumArgument.MatchesName(value, \"{lowerName}\") => {typeName}.{field.Name},";
+            var identifier = SyntaxFacts.GetKeywordKind(field.Name) == SyntaxKind.None ? field.Name : "@" + field.Name;
+            return $"        {lowerName.Length} when global::DotNetCampus.Cli.Compiler.EnumArgument.MatchesName(value, {lowerName.ToStringLiteral()}) => {typeName}.{identifier},";
         });
         return $$"""
             /// <summary>

@@ -1,9 +1,6 @@
 using DotNetCampus.Cli.Utils;
 using DotNetCampus.CommandLine.Generators.Builders;
 using DotNetCampus.CommandLine.Generators.Models;
-using DotNetCampus.Cli.Utils;
-using DotNetCampus.CommandLine.Generators.Builders;
-using DotNetCampus.CommandLine.Generators.Models;
 
 namespace DotNetCampus.CommandLine.Generators.ModelBuilding;
 
@@ -26,8 +23,8 @@ internal static class CommandHelpMetadataEmitter
 
     private static string GenerateGetHelpReturnStatement(CommandObjectGeneratingModel model)
     {
-        var commandName = FormatNullableLiteral(model.CommandNames);
-        var description = FormatNullableLiteral(model.Description);
+        var commandName = model.CommandNames.ToStringLiteral();
+        var description = model.Description.ToStringLiteral();
         var options = string.Join("\n", model.OptionProperties.Select(x => $"{GenerateOptionHelpInfo(x)},"));
         var positionals = string.Join("\n", model.PositionalArgumentProperties.Select(x => $"{GeneratePositionalHelpInfo(x)},"));
 
@@ -50,10 +47,10 @@ internal static class CommandHelpMetadataEmitter
 
     private static string GenerateOptionHelpInfo(OptionalArgumentPropertyGeneratingModel option)
     {
-        var shortNames = string.Join(", ", option.GetShortNames().Select(FormatLiteral));
-        var longNames = string.Join(", ", option.GetOrdinalLongNames().Select(FormatLiteral));
-        var valueName = FormatNullableLiteral(option.ValueName);
-        var description = FormatNullableLiteral(option.Description);
+        var shortNames = string.Join(", ", option.ShortNames.Select(x => x.ToStringLiteral()));
+        var longNames = string.Join(", ", option.OrdinalLongNames.Select(x => x.ToStringLiteral()));
+        var valueName = option.ValueName.ToStringLiteral();
+        var description = option.Description.ToStringLiteral();
         var valueType = option.Type.AsCommandValueKind().ToCommandValueTypeName();
         return $$"""
                     new global::DotNetCampus.Cli.Compiler.OptionHelpInfo
@@ -71,7 +68,7 @@ internal static class CommandHelpMetadataEmitter
     private static string GeneratePositionalHelpInfo(PositionalArgumentPropertyGeneratingModel positional)
     {
         var argumentName = NamingHelper.MakeKebabCase(positional.PropertyName, true, true).Replace('-', '_');
-        var description = FormatNullableLiteral(positional.Description);
+        var description = positional.Description.ToStringLiteral();
         var count = positional.Length == int.MaxValue ? "null" : positional.Length.ToString();
         return $$"""
                     new global::DotNetCampus.Cli.Compiler.ValueHelpInfo
@@ -84,8 +81,4 @@ internal static class CommandHelpMetadataEmitter
                     }
             """;
     }
-
-    private static string FormatNullableLiteral(string? value) => value is not null ? FormatLiteral(value) : "null";
-
-    private static string FormatLiteral(string value) => $"\"{value.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
 }

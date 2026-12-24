@@ -8,6 +8,9 @@ namespace DotNetCampus.CommandLine.Generators.Models;
 /// </summary>
 internal static class GeneratingModelExtensions
 {
+    public static string ToStringLiteral(this string? value) =>
+        value is null ? "null" : Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, quote: true);
+
     public static string ToCommandValueTypeName(this CommandValueKind type) => type switch
     {
         CommandValueKind.Boolean => "global::DotNetCampus.Cli.Compiler.OptionValueType.Boolean",
@@ -65,16 +68,16 @@ internal static class GeneratingModelExtensions
     /// <summary>
     /// 判断不可变集合类型是否确定支持集合表达式（Collection Expression）。
     /// </summary>
-    /// <param name="typeSymbol">命令行属性的类型符号。</param>
+    /// <param name="propertyType">命令行属性的类型信息。</param>
     /// <param name="targetTypeName">实际构造的不可变集合非抽象类型名称（如 <c>ImmutableList</c> 和 <c>ImmutableHashSet</c>）。</param>
     /// <returns>如果目标不可变集合类型支持集合表达式，则返回 <see langword="true"/>；否则返回 <see langword="false"/>。</returns>
     /// <remarks>
     /// 不可变集合是否支持集合表达式取决于使用方引用的 <c>System.Collections.Immutable</c> 版本；
     /// 对于不可变集合接口属性，需要检查实际构造的具体集合类型是否标记了 <c>CollectionBuilderAttribute</c>。
     /// </remarks>
-    public static bool SupportsImmutableCollectionExpression(this ITypeSymbol typeSymbol, string targetTypeName)
+    public static bool SupportsImmutableCollectionExpression(this CommandPropertyTypeInfo propertyType, string targetTypeName)
     {
-        var assembly = typeSymbol.GetSymbolInfoAsCommandProperty().TypeSymbol.ContainingAssembly;
+        var assembly = propertyType.TypeSymbol.ContainingAssembly;
         var collection = assembly.GetTypeByMetadataName($"System.Collections.Immutable.{targetTypeName}`1");
         return collection?.GetAttributes().Any(a =>
             a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.CollectionBuilderAttribute") == true;

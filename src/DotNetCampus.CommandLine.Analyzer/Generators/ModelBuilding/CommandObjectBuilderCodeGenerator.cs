@@ -113,7 +113,7 @@ internal static class CommandObjectBuilderCodeGenerator
         var pascalCaseName = model.GetPascalCaseCommandNames();
         var value = string.IsNullOrWhiteSpace(ordinalName)
             ? "default"
-            : $"new global::DotNetCampus.Cli.Compiler.NamingPolicyNameGroup(\"{ordinalName}\", \"{pascalCaseName}\")";
+            : $"new global::DotNetCampus.Cli.Compiler.NamingPolicyNameGroup({ordinalName.ToStringLiteral()}, {pascalCaseName.ToStringLiteral()})";
         return $"public static readonly global::DotNetCampus.Cli.Compiler.NamingPolicyNameGroup CommandNameGroup = {value};";
     }
 
