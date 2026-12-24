@@ -8,6 +8,11 @@ namespace DotNetCampus.CommandLine.Generators.Models;
 /// </summary>
 internal static class GeneratingModelExtensions
 {
+    /// <summary>
+    /// 将字符串格式化为可直接写入生成代码的 C# 字符串字面量；当值为 <see langword="null"/> 时返回 <c>"null"</c>。
+    /// </summary>
+    /// <param name="value">要格式化的字符串值。</param>
+    /// <returns>C# 字符串字面量，或 <c>"null"</c>。</returns>
     public static string ToStringLiteral(this string? value) =>
         value is null ? "null" : Microsoft.CodeAnalysis.CSharp.SymbolDisplay.FormatLiteral(value, quote: true);
 

@@ -206,8 +206,13 @@ public class HelpOutputTests
     [TestMethod]
     public void HelpMetadata_PreservesSpecialCharacters()
     {
-        var help = new HelpOutputTests_OptionsWithDescriptionBuilder.Metadata().GetHelp();
+        // Arrange
+        ICommandObjectMetadata metadata = new HelpOutputTests_OptionsWithDescriptionBuilder.Metadata();
 
+        // Act
+        var help = metadata.GetHelp();
+
+        // Assert
         Assert.IsNotNull(help);
         Assert.AreEqual(OutputDescription, help.Options[0].Description);
     }

@@ -89,7 +89,12 @@ internal static class ObjectConstructionEmitter
         return $"{model.PropertyName} = {GenerateInitFallback(model)},";
     }
 
-    // 仅 required 或 init 属性进入初始化器。普通 setter 在解析到值时才调用。
+    /// <summary>
+    /// 生成 <c>required</c> 或 <c>init</c> 属性在命令行未传入参数时的回退表达式。
+    /// </summary>
+    /// <remarks>
+    /// 普通 <c>set</c> 属性不会进入对象初始化器，仅在解析到值时才赋值，从而保留属性自身声明的初值。
+    /// </remarks>
     private static string GenerateInitFallback(ArgumentPropertyGeneratingModel model)
     {
         if (model.IsRequired)

@@ -12,10 +12,22 @@ internal sealed record OptionalArgumentPropertyGeneratingModel : ArgumentPropert
     {
     }
 
+    /// <summary>
+    /// 获取开发者定义的短选项名称列表（已去重），按定义顺序返回。
+    /// </summary>
     public required IReadOnlyList<string> ShortNames { get; init; }
 
+    /// <summary>
+    /// 获取开发者定义的长选项名称列表，按定义顺序返回。<br/>
+    /// 如果没有定义，则返回 kebab-case 风格的属性名作为默认名称；
+    /// 如果有定义，无论定义了什么，都视其为 kebab-case 风格的名称。
+    /// </summary>
     public required IReadOnlyList<string> OrdinalLongNames { get; init; }
 
+    /// <summary>
+    /// 获取转换后的 PascalCase 风格长选项名称列表（已去重），按定义顺序返回。<br/>
+    /// 如果没有定义长名称，则直接使用原属性名以保留缩写的大小写。
+    /// </summary>
     public required IReadOnlyList<string> PascalCaseLongNames { get; init; }
 
     public required bool? CaseSensitive { get; init; }
