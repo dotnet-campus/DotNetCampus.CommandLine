@@ -768,20 +768,35 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
     }
 
     /// <summary>
+    /// Checks whether <paramref name="input"/> matches the lowercase enum member name <paramref name="lowerName"/> of the same length.
+    /// </summary>
+    /// <remarks>
+    /// Uses per-character <see cref="char.ToLowerInvariant(char)"/> rather than <see cref="StringComparison.OrdinalIgnoreCase"/>
+    /// to preserve invariant lowercase semantics for Unicode characters (such as Greek final sigma).
+    /// </remarks>
+    private static bool __MatchesEnumName(ReadOnlySpan<char> input, string lowerName)
+    {
+        for (var i = 0; i < input.Length; i++)
+        {
+            var c = input[i];
+            if (c != lowerName[i] && char.ToLowerInvariant(c) != lowerName[i])
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Parses a value of the enum type <see cref="global::DotNetCampus.Cli.Performance.Fakes.DetailLevel"/>.
     /// </summary>
     private static global::DotNetCampus.Cli.Performance.Fakes.DetailLevel ParseEnum__DotNetCampus_Cli_Performance_Fakes_DetailLevel__(ReadOnlySpan<char> value)
     {
-        Span<char> lowerValue = stackalloc char[value.Length];
-        for (var i = 0; i < value.Length; i++)
+        return value.Length switch
         {
-            lowerValue[i] = char.ToLowerInvariant(value[i]);
-        }
-        return lowerValue switch
-        {
-            "low" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Low,
-            "medium" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Medium,
-            "high" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.High,
+            3 when __MatchesEnumName(value, "low") => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Low,
+            6 when __MatchesEnumName(value, "medium") => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Medium,
+            4 when __MatchesEnumName(value, "high") => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.High,
             _ => throw new global::DotNetCampus.Cli.Exceptions.CommandLineParseValueException($"Cannot convert '{value.ToString()}' to enum type 'DotNetCampus.Cli.Performance.Fakes.DetailLevel'."),
         };
     }

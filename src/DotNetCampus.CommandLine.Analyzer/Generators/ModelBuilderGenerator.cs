@@ -654,7 +654,13 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
         }
 
         yield return """
-// 长度已匹配。保持逐字符转小写的语义，OrdinalIgnoreCase 对部分 Unicode 字符的处理不同。
+/// <summary>
+/// Checks whether <paramref name="input"/> matches the lowercase enum member name <paramref name="lowerName"/> of the same length.
+/// </summary>
+/// <remarks>
+/// Uses per-character <see cref="char.ToLowerInvariant(char)"/> rather than <see cref="StringComparison.OrdinalIgnoreCase"/>
+/// to preserve invariant lowercase semantics for Unicode characters (such as Greek final sigma).
+/// </remarks>
 private static bool __MatchesEnumName(ReadOnlySpan<char> input, string lowerName)
 {
     for (var i = 0; i < input.Length; i++)

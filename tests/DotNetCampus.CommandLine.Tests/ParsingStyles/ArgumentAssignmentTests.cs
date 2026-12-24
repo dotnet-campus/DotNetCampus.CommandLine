@@ -109,37 +109,49 @@ public class ArgumentAssignmentTests
     }
 
     [TestMethod]
-    [DataRow("ÉTÉ", TestEnum.Été)]
-    [DataRow("σ", TestEnum.Σ)]
-    [DataRow("Σ", TestEnum.Σ)]
-    public void Enum_UsesInvariantLowercase(string value, TestEnum expected)
+    [DataRow("ÉTÉ", TestEnum.Été, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level ÉTÉ")]
+    [DataRow("σ", TestEnum.Σ, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level σ")]
+    [DataRow("Σ", TestEnum.Σ, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level Σ")]
+    public void Enum_UsesInvariantLowercase(string value, TestEnum expected, TestCommandLineStyle style)
     {
-        var commandLine = CommandLine.Parse(["--level", value], CommandLineParsingOptions.DotNet);
+        // Arrange
+        var commandLine = CommandLine.Parse(["--level", value], style.ToParsingOptions());
 
-        Assert.AreEqual(expected, commandLine.As<TestOptions>().Level);
+        // Act
+        var options = commandLine.As<TestOptions>();
+
+        // Assert
+        Assert.AreEqual(expected, options.Level);
     }
 
     [TestMethod]
-    [DataRow("ς")] // 词尾 sigma 与 Σ 的大写相同，但逐字符转小写后不同。
-    [DataRow("ValueC")]
-    [DataRow("1")]
-    public void Enum_InvalidValueThrowsEvenWhenIgnoringUnknownArguments(string value)
+    // 词尾 sigma（ς）与 Σ 的大写相同，但逐字符转小写后不同。
+    [DataRow("ς", TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level ς")]
+    [DataRow("ValueC", TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level ValueC")]
+    [DataRow("1", TestCommandLineStyle.DotNet, DisplayName = "[DotNet] --level 1")]
+    public void Enum_InvalidValueThrowsEvenWhenIgnoringUnknownArguments(string value, TestCommandLineStyle style)
     {
-        var commandLine = CommandLine.Parse(["--level", value], CommandLineParsingOptions.DotNet with
+        // Arrange
+        var commandLine = CommandLine.Parse(["--level", value], style.ToParsingOptions() with
         {
             UnknownArgumentsHandling = UnknownCommandArgumentHandling.IgnoreAllUnknownArguments,
         });
 
+        // Act
         var exception = Assert.ThrowsExactly<CommandLineParseValueException>(() => commandLine.As<TestOptions>());
+
+        // Assert
         StringAssert.Contains(exception.Message, $"'{value}'");
     }
 
     [TestMethod]
     public void Enum_VeryLongInvalidValueThrowsParseException()
     {
+        // Arrange
         var value = new string('x', 4 * 1024 * 1024);
         var commandLine = CommandLine.Parse(["--level", value], CommandLineParsingOptions.DotNet);
 
+        // Act & Assert
         Assert.ThrowsExactly<CommandLineParseValueException>(() => commandLine.As<TestOptions>());
     }
 
