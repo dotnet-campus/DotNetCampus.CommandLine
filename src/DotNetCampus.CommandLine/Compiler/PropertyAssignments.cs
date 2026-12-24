@@ -5,14 +5,17 @@ using DotNetCampus.Cli.Localizations;
 namespace DotNetCampus.Cli.Compiler;
 
 /// <summary>
-/// 保存最后一个字符参数。仅在输入非法时保留原文，以便后续同名参数仍可覆盖它。
+/// 专门解析来自命令行的字符类型，并辅助赋值给属性。
 /// </summary>
 public struct CharArgument
 {
     private char? _value;
     private string? _invalidValue;
 
-    /// <summary>记录当前参数，合法字符无需创建字符串。</summary>
+    /// <summary>
+    /// 当命令行输入了一个字符参数时，调用此方法赋值。
+    /// </summary>
+    /// <param name="value">解析到的字符值。</param>
     public void Assign(ReadOnlySpan<char> value)
     {
         if (value.Length == 1)
@@ -22,18 +25,22 @@ public struct CharArgument
         }
         else
         {
+            // 暂不立即抛异常，仅在输入非法时保留原文，以便后续同名参数仍可覆盖它；最终在 ToChar 中校验。
             _invalidValue = value.ToString();
         }
     }
 
-    /// <summary>在构建模型时检查最后一次赋值。</summary>
+    /// <summary>
+    /// 将解析到的值转换为字符。
+    /// </summary>
+    /// <returns>如果字符串长度为 1，则返回该字符；如果未赋值，则返回 <see langword="null"/>。</returns>
     public readonly char? ToChar() => _invalidValue is null
         ? _value
         : throw new CommandLineParseValueException(Lang.Current.DotNetCampus.CommandLine.Parse.CannotConvertToChar.ToString(_invalidValue));
 }
 
 /// <summary>
-/// 保存单个键值对。同键覆盖，出现多个不同键时在构建模型阶段报错。
+/// 专门解析来自命令行的单个键值对类型，并辅助赋值给属性。
 /// </summary>
 public sealed class KeyValuePairArgument
 {
@@ -41,7 +48,11 @@ public sealed class KeyValuePairArgument
     private string? _value;
     private bool _hasMultipleKeys;
 
-    /// <summary>记录键值对，无需创建字典。</summary>
+    /// <summary>
+    /// 当命令行输入了一个键值对参数时，调用此方法追加值。
+    /// </summary>
+    /// <param name="key">解析到的键。</param>
+    /// <param name="value">解析到的值。</param>
     public void Append(ReadOnlySpan<char> key, ReadOnlySpan<char> value)
     {
         if (_key is null)
@@ -50,13 +61,17 @@ public sealed class KeyValuePairArgument
         }
         else if (!key.SequenceEqual(_key.AsSpan()))
         {
+            // 出现多个不同键时不立即抛异常，留到 ToKeyValuePair 阶段统一报错。
             _hasMultipleKeys = true;
             return;
         }
         _value = value.ToString();
     }
 
-    /// <summary>获取命令行传入的唯一键值对。</summary>
+    /// <summary>
+    /// 将解析到的值转换为键值对。
+    /// </summary>
+    /// <returns>如果命令行仅传入了一个键的键值对，则返回该键值对；如果未赋值，则返回 <see langword="null"/>。</returns>
     public KeyValuePair<string, string>? ToKeyValuePair()
     {
         if (_hasMultipleKeys)

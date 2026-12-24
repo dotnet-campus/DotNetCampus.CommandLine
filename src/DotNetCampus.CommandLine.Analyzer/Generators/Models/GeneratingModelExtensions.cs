@@ -39,8 +39,12 @@ internal static class GeneratingModelExtensions
     }
 
     /// <summary>
-    /// 获取枚举解析方法的名称。同一枚举的可空和非可空属性共用该方法。
+    /// 假定 <paramref name="symbol"/> 是一个命令行对象中一个枚举属性的属性类型，
+    /// 现在我们要为这个枚举生成一个用来解析命令行值的辅助方法，
+    /// 此方法返回这个辅助方法的名称。
     /// </summary>
+    /// <param name="symbol">命令行对象中一个枚举属性的属性类型。</param>
+    /// <returns>辅助方法的名称。</returns>
     public static string GetEnumParserName(this ITypeSymbol symbol)
     {
         return symbol.GetSymbolInfoAsCommandProperty().AsEnumSymbol() is { } enumTypeSymbol
@@ -59,13 +63,19 @@ internal static class GeneratingModelExtensions
     }
 
     /// <summary>
-    /// 不可变集合是否支持集合表达式取决于使用方引用的 System.Collections.Immutable 版本。
-    /// 对接口属性检查实际构造的集合类型。
+    /// 判断不可变集合类型是否确定支持集合表达式（Collection Expression）。
     /// </summary>
-    public static bool SupportsImmutableCollectionExpression(this ITypeSymbol type, string target)
+    /// <param name="typeSymbol">命令行属性的类型符号。</param>
+    /// <param name="targetTypeName">实际构造的不可变集合非抽象类型名称（如 <c>ImmutableList</c> 和 <c>ImmutableHashSet</c>）。</param>
+    /// <returns>如果目标不可变集合类型支持集合表达式，则返回 <see langword="true"/>；否则返回 <see langword="false"/>。</returns>
+    /// <remarks>
+    /// 不可变集合是否支持集合表达式取决于使用方引用的 <c>System.Collections.Immutable</c> 版本；
+    /// 对于不可变集合接口属性，需要检查实际构造的具体集合类型是否标记了 <c>CollectionBuilderAttribute</c>。
+    /// </remarks>
+    public static bool SupportsImmutableCollectionExpression(this ITypeSymbol typeSymbol, string targetTypeName)
     {
-        var assembly = type.GetSymbolInfoAsCommandProperty().TypeSymbol.ContainingAssembly;
-        var collection = assembly.GetTypeByMetadataName($"System.Collections.Immutable.{target}`1");
+        var assembly = typeSymbol.GetSymbolInfoAsCommandProperty().TypeSymbol.ContainingAssembly;
+        var collection = assembly.GetTypeByMetadataName($"System.Collections.Immutable.{targetTypeName}`1");
         return collection?.GetAttributes().Any(a =>
             a.AttributeClass?.ToDisplayString() == "System.Runtime.CompilerServices.CollectionBuilderAttribute") == true;
     }

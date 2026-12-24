@@ -221,7 +221,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
                 _ => "global::System.Collections.Generic.List<string>?",
             },
             CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => "global::DotNetCampus.Cli.Compiler.KeyValuePairArgument?",
-            // 排序及不可变字典同样先按原始键覆盖，构建模型时再转换。
+            // 排序字典和不可变字典同样先暂存在普通字典中按原始键覆盖，构建模型时再转换为目标类型。
             CommandValueKind.Dictionary => "global::System.Collections.Generic.Dictionary<string, string>?",
             _ => "global::DotNetCampus.Cli.Compiler.ErrorArgument",
         };
@@ -391,7 +391,7 @@ return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("
             CommandValueKind.String when type.TypeSymbol.SpecialType == SpecialType.System_String => $"{model.PropertyName} = value.ToString();",
             CommandValueKind.String => $"{model.PropertyName}.Assign(value);",
             CommandValueKind.Enum => $"{model.PropertyName} = {model.Type.GetEnumParserName()}(value);",
-            // 解析器将布尔参数规范化为缺省、1 或 0。
+            // 解析器已经保证了布尔参数只可能为空、'1'（true）或 '0'（false）。
             CommandValueKind.Boolean => $"{model.PropertyName} = value.IsEmpty || value[0] == '1';",
             CommandValueKind.List => $"({model.PropertyName} ??= new()).Add(value.ToString());",
             CommandValueKind.Dictionary when type.GetSimpleName() == "KeyValuePair" => $"({model.PropertyName} ??= new()).Append(key, value);",

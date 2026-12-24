@@ -87,9 +87,9 @@ public class ArgumentAssignmentTests
         Assert.AreEqual(default(char), options.Letter);
         Assert.AreEqual(default(KeyValuePair<string, string>), options.Pair);
         Assert.IsNull(options.Level);
-        Assert.AreEqual(0, options.Items.Count);
-        Assert.AreEqual(0, options.Set.Count);
-        Assert.AreEqual(0, options.Sorted.Count);
+        Assert.IsEmpty(options.Items);
+        Assert.IsEmpty(options.Set);
+        Assert.IsEmpty(options.Sorted);
     }
 
     [TestMethod]
@@ -109,9 +109,9 @@ public class ArgumentAssignmentTests
     }
 
     [TestMethod]
-    [DataRow(new string[] { }, TestCommandLineStyle.DotNet, DisplayName = "[DotNet]")]
-    [DataRow(new[] { "--flag" }, TestCommandLineStyle.Flexible, DisplayName = "[Flexible] --flag")]
-    public void MissingCollections_AssignEmptyOrNull(string[] args, TestCommandLineStyle style)
+    [DataRow(new string[] { }, null, TestCommandLineStyle.DotNet, DisplayName = "[DotNet]")]
+    [DataRow(new[] { "--flag" }, true, TestCommandLineStyle.Flexible, DisplayName = "[Flexible] --flag")]
+    public void MissingCollections_AssignEmptyOrNull(string[] args, bool? expectedFlag, TestCommandLineStyle style)
     {
         // Arrange
         var commandLine = CommandLine.Parse(args, style.ToParsingOptions());
@@ -120,13 +120,13 @@ public class ArgumentAssignmentTests
         var options = commandLine.As<CollectionOptions>();
 
         // Assert
-        Assert.AreEqual(args.Length == 0 ? (bool?)null : true, options.Flag);
+        Assert.AreEqual(expectedFlag, options.Flag);
         Assert.IsNull(options.Values);
-        Assert.AreEqual(0, options.Names.Count);
-        Assert.AreEqual(0, options.Map.Count);
-        Assert.AreEqual(0, options.Sorted.Count);
+        Assert.IsEmpty(options.Names);
+        Assert.IsEmpty(options.Map);
+        Assert.IsEmpty(options.Sorted);
         Assert.IsTrue(options.Items.IsEmpty);
-        Assert.AreEqual(0, options.Lookup.Count);
+        Assert.IsEmpty(options.Lookup);
         Assert.IsNull(options.Tags);
     }
 

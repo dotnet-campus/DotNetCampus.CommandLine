@@ -8,13 +8,20 @@ namespace DotNetCampus.Cli.Tests.ParsingStyles;
 [TestClass]
 public class NumberArgumentTests
 {
-    private readonly CultureInfo _originalCulture = CultureInfo.CurrentCulture;
+    private CultureInfo _originalCulture = CultureInfo.CurrentCulture;
 
     [TestInitialize]
-    public void Initialize() => CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+    public void Initialize()
+    {
+        _originalCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+    }
 
     [TestCleanup]
-    public void Cleanup() => CultureInfo.CurrentCulture = _originalCulture;
+    public void Cleanup()
+    {
+        CultureInfo.CurrentCulture = _originalCulture;
+    }
 
     [TestMethod]
     // int?
@@ -97,9 +104,9 @@ public class NumberArgumentTests
     }
 
     [TestMethod]
-    [DataRow(new[] { "7" }, TestCommandLineStyle.DotNet, 7, DisplayName = "[DotNet] 7")]
-    [DataRow(new[] { "2147483647" }, TestCommandLineStyle.DotNet, int.MaxValue, DisplayName = "[DotNet] 2147483647")]
-    public void IntegerPositionalArgument(string[] args, TestCommandLineStyle style, int expected)
+    [DataRow(new[] { "7" }, 7, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] 7")]
+    [DataRow(new[] { "2147483647" }, int.MaxValue, TestCommandLineStyle.DotNet, DisplayName = "[DotNet] 2147483647")]
+    public void IntegerPositionalArgument(string[] args, int expected, TestCommandLineStyle style)
     {
         // Arrange
         var commandLine = CommandLine.Parse(args, style.ToParsingOptions());
