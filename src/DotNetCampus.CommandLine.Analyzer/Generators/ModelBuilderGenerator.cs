@@ -93,7 +93,7 @@ public class ModelBuilderGenerator : IIncrementalGenerator
                 .AddMethodDeclaration(
                     $"private {model.CommandObjectType.ToUsingString()} BuildDefault(global::DotNetCampus.Cli.CommandLine commandLine)",
                     m => GenerateBuildDefaultCode(m, model))
-                .AddRawMembers(model.EnumerateEnumPropertyTypes().Select(GenerateEnumParserCode))
+                .AddRawMembers(GenerateEnumParsers(model))
             );
         return builder.ToString();
     }
@@ -645,23 +645,53 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
             : $"result.{assignment};";
     }
 
-    private string GenerateEnumParserCode(ITypeSymbol enumType)
+    private static IEnumerable<string> GenerateEnumParsers(CommandObjectGeneratingModel model)
     {
-        var enumNames = enumType.GetMembers().OfType<IFieldSymbol>().Select(x => x.Name);
+        var enumTypes = model.EnumerateEnumPropertyTypes();
+        if (!enumTypes.Any())
+        {
+            yield break;
+        }
+
+        yield return """
+// 长度已匹配。保持逐字符转小写的语义，OrdinalIgnoreCase 对部分 Unicode 字符的处理不同。
+private static bool __MatchesEnumName(ReadOnlySpan<char> input, string lowerName)
+{
+    for (var i = 0; i < input.Length; i++)
+    {
+        var c = input[i];
+        if (c != lowerName[i] && char.ToLowerInvariant(c) != lowerName[i])
+        {
+            return false;
+        }
+    }
+    return true;
+}
+""";
+
+        foreach (var enumType in enumTypes)
+        {
+            yield return GenerateEnumParserCode(enumType);
+        }
+    }
+
+    private static string GenerateEnumParserCode(ITypeSymbol enumType)
+    {
+        var typeName = enumType.ToGlobalDisplayString();
+        var cases = enumType.GetMembers().OfType<IFieldSymbol>().Select(field =>
+        {
+            var lowerName = field.Name.ToLowerInvariant();
+            return $"        {lowerName.Length} when __MatchesEnumName(value, \"{lowerName}\") => {typeName}.{field.Name},";
+        });
         return $$"""
 /// <summary>
-/// Parses a value of the enum type <see cref="{{enumType.ToGlobalDisplayString()}}"/>.
+/// Parses a value of the enum type <see cref="{{typeName}}"/>.
 /// </summary>
-private static {{enumType.ToGlobalDisplayString()}} {{enumType.GetEnumParserName()}}(ReadOnlySpan<char> value)
+private static {{typeName}} {{enumType.GetEnumParserName()}}(ReadOnlySpan<char> value)
 {
-    Span<char> lowerValue = stackalloc char[value.Length];
-    for (var i = 0; i < value.Length; i++)
+    return value.Length switch
     {
-        lowerValue[i] = char.ToLowerInvariant(value[i]);
-    }
-    return lowerValue switch
-    {
-{{string.Join("\n", enumNames.Select(x => $"        \"{x.ToLowerInvariant()}\" => {enumType.ToGlobalDisplayString()}.{x},"))}}
+{{string.Join("\n", cases)}}
         _ => throw new global::DotNetCampus.Cli.Exceptions.CommandLineParseValueException($"Cannot convert '{value.ToString()}' to enum type '{{enumType.ToDisplayString()}}'."),
     };
 }

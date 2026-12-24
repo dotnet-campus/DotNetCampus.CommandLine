@@ -109,6 +109,41 @@ public class ArgumentAssignmentTests
     }
 
     [TestMethod]
+    [DataRow("ÉTÉ", TestEnum.Été)]
+    [DataRow("σ", TestEnum.Σ)]
+    [DataRow("Σ", TestEnum.Σ)]
+    public void Enum_UsesInvariantLowercase(string value, TestEnum expected)
+    {
+        var commandLine = CommandLine.Parse(["--level", value], CommandLineParsingOptions.DotNet);
+
+        Assert.AreEqual(expected, commandLine.As<TestOptions>().Level);
+    }
+
+    [TestMethod]
+    [DataRow("ς")] // 词尾 sigma 与 Σ 的大写相同，但逐字符转小写后不同。
+    [DataRow("ValueC")]
+    [DataRow("1")]
+    public void Enum_InvalidValueThrowsEvenWhenIgnoringUnknownArguments(string value)
+    {
+        var commandLine = CommandLine.Parse(["--level", value], CommandLineParsingOptions.DotNet with
+        {
+            UnknownArgumentsHandling = UnknownCommandArgumentHandling.IgnoreAllUnknownArguments,
+        });
+
+        var exception = Assert.ThrowsExactly<CommandLineParseValueException>(() => commandLine.As<TestOptions>());
+        StringAssert.Contains(exception.Message, $"'{value}'");
+    }
+
+    [TestMethod]
+    public void Enum_VeryLongInvalidValueThrowsParseException()
+    {
+        var value = new string('x', 4 * 1024 * 1024);
+        var commandLine = CommandLine.Parse(["--level", value], CommandLineParsingOptions.DotNet);
+
+        Assert.ThrowsExactly<CommandLineParseValueException>(() => commandLine.As<TestOptions>());
+    }
+
+    [TestMethod]
     [DataRow(new string[] { }, null, TestCommandLineStyle.DotNet, DisplayName = "[DotNet]")]
     [DataRow(new[] { "--flag" }, true, TestCommandLineStyle.Flexible, DisplayName = "[Flexible] --flag")]
     public void MissingCollections_AssignEmptyOrNull(string[] args, bool? expectedFlag, TestCommandLineStyle style)
@@ -222,5 +257,7 @@ public class ArgumentAssignmentTests
     {
         ValueA,
         ValueB,
+        Été,
+        Σ,
     }
 }
