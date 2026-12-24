@@ -64,33 +64,45 @@ public class OptionCaseSensitiveTests
     }
 
     [TestMethod]
-    [DataRow("PRINT", false, CommandNamingPolicy.Both, nameof(MixedOptions.Exact))]
-    [DataRow("pRiNt", false, CommandNamingPolicy.Both, nameof(MixedOptions.Default))]
-    [DataRow("pRiNt", true, CommandNamingPolicy.Both, nameof(MixedOptions.Insensitive))]
-    [DataRow("Print", true, CommandNamingPolicy.PascalCase, nameof(MixedOptions.Default))]
-    [DataRow("Print", true, CommandNamingPolicy.Both, nameof(MixedOptions.Insensitive))]
-    [DataRow("Alias", true, CommandNamingPolicy.Both, nameof(MixedOptions.Default))]
-    [DataRow("Alias", true, CommandNamingPolicy.Ordinal, "")]
-    [DataRow("TwoWords", false, CommandNamingPolicy.Both, nameof(MixedOptions.Exact))]
-    [DataRow("TwoWords", false, CommandNamingPolicy.PascalCase, nameof(MixedOptions.Default))]
-    [DataRow("twowords", true, CommandNamingPolicy.Both, "")]
-    [DataRow("unknown", false, CommandNamingPolicy.Both, "")]
+    [DataRow("PRINT", false, CommandNamingPolicy.Both, nameof(MixedOptions.Exact), DisplayName = "[Both, IgnoreCase] PRINT -> Exact")]
+    [DataRow("pRiNt", false, CommandNamingPolicy.Both, nameof(MixedOptions.Default), DisplayName = "[Both, IgnoreCase] pRiNt -> Default")]
+    [DataRow("pRiNt", true, CommandNamingPolicy.Both, nameof(MixedOptions.Insensitive), DisplayName = "[Both, CaseSensitive] pRiNt -> Insensitive")]
+    [DataRow("Print", true, CommandNamingPolicy.PascalCase, nameof(MixedOptions.Default), DisplayName = "[PascalCase, CaseSensitive] Print -> Default")]
+    [DataRow("Print", true, CommandNamingPolicy.Both, nameof(MixedOptions.Insensitive), DisplayName = "[Both, CaseSensitive] Print -> Insensitive")]
+    [DataRow("Alias", true, CommandNamingPolicy.Both, nameof(MixedOptions.Default), DisplayName = "[Both, CaseSensitive] Alias -> Default")]
+    [DataRow("Alias", true, CommandNamingPolicy.Ordinal, "", DisplayName = "[Ordinal, CaseSensitive] Alias -> NotMatch")]
+    [DataRow("TwoWords", false, CommandNamingPolicy.Both, nameof(MixedOptions.Exact), DisplayName = "[Both, IgnoreCase] TwoWords -> Exact")]
+    [DataRow("TwoWords", false, CommandNamingPolicy.PascalCase, nameof(MixedOptions.Default), DisplayName = "[PascalCase, IgnoreCase] TwoWords -> Default")]
+    [DataRow("twowords", true, CommandNamingPolicy.Both, "", DisplayName = "[Both, CaseSensitive] twowords -> NotMatch")]
+    [DataRow("unknown", false, CommandNamingPolicy.Both, "", DisplayName = "[Both, IgnoreCase] unknown -> NotMatch")]
     public void LongOptionPriority(string name, bool caseSensitive, CommandNamingPolicy policy, string expected)
     {
+        // Arrange
         var builder = new OptionCaseSensitiveTests_MixedOptionsBuilder();
-        Assert.AreEqual(expected, builder.MatchLongOption(name, caseSensitive, policy).PropertyName);
+
+        // Act
+        var match = builder.MatchLongOption(name, caseSensitive, policy);
+
+        // Assert
+        Assert.AreEqual(expected, match.PropertyName);
     }
 
     [TestMethod]
-    [DataRow("P", false, nameof(MixedOptions.Exact))]
-    [DataRow("A", true, "")]
-    [DataRow("A", false, nameof(MixedOptions.Default))]
-    [DataRow("I", true, nameof(MixedOptions.Insensitive))]
-    [DataRow("e", false, "")]
+    [DataRow("P", false, nameof(MixedOptions.Exact), DisplayName = "[IgnoreCase] P -> Exact")]
+    [DataRow("A", true, "", DisplayName = "[CaseSensitive] A -> NotMatch")]
+    [DataRow("A", false, nameof(MixedOptions.Default), DisplayName = "[IgnoreCase] A -> Default")]
+    [DataRow("I", true, nameof(MixedOptions.Insensitive), DisplayName = "[CaseSensitive] I -> Insensitive")]
+    [DataRow("e", false, "", DisplayName = "[IgnoreCase] e -> NotMatch")]
     public void ShortOptionPriority(string name, bool caseSensitive, string expected)
     {
+        // Arrange
         var builder = new OptionCaseSensitiveTests_MixedOptionsBuilder();
-        Assert.AreEqual(expected, builder.MatchShortOption(name, caseSensitive).PropertyName);
+
+        // Act
+        var match = builder.MatchShortOption(name, caseSensitive);
+
+        // Assert
+        Assert.AreEqual(expected, match.PropertyName);
     }
 
     public record MixedOptions
