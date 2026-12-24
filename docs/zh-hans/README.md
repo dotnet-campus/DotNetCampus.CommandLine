@@ -564,7 +564,7 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
 
     private global::DotNetCampus.Cli.Compiler.BooleanArgument IsDebugMode = new();
 
-    private global::DotNetCampus.Cli.Compiler.NumberArgument TestCount = new();
+    private int? TestCount = null;
 
     private global::DotNetCampus.Cli.Compiler.StringArgument TestName = new();
 
@@ -721,7 +721,7 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
                 IsDebugMode = IsDebugMode.Assign(value);
                 break;
             case 1:
-                TestCount = TestCount.Assign(value);
+                global::DotNetCampus.Cli.Compiler.NumberArgument.AssignTo(ref TestCount, value);
                 break;
             case 2:
                 TestName = TestName.Assign(value);
@@ -746,7 +746,7 @@ public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLi
 
             // 2. [Option]
             IsDebugMode = IsDebugMode.ToBoolean() ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'debug'. Command line: {commandLine}", "IsDebugMode"),
-            TestCount = TestCount.ToInt32() ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'count'. Command line: {commandLine}", "TestCount"),
+            TestCount = TestCount ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'count'. Command line: {commandLine}", "TestCount"),
 
             // 3. [Value]
             TestItems = TestItems.ToList() ?? [],

@@ -51,7 +51,7 @@ public readonly record struct BooleanArgument
 /// 专门解析来自命令行的数值类型，并辅助赋值给属性。
 /// </summary>
 [DebuggerDisplay("Number: {Value,nq}")]
-public readonly record struct NumberArgument
+public readonly partial record struct NumberArgument
 {
     /// <summary>
     /// 指示在解析失败时是否忽略异常并保持未初始化的状态。
@@ -79,7 +79,7 @@ public readonly record struct NumberArgument
         }
         if (!IgnoreExceptions)
         {
-            throw new CommandLineParseValueException(Lang.Current.DotNetCampus.CommandLine.Parse.CannotConvertToNumber.ToString(value.ToString()));
+            ThrowInvalidNumber(value);
         }
         return this;
     }

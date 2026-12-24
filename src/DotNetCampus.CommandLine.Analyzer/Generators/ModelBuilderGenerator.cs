@@ -201,13 +201,19 @@ public class ModelBuilderGenerator : IIncrementalGenerator
 
     private static string EscapeString(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
-    private string GenerateArgumentPropertyCode(PropertyGeneratingModel model) =>
-        $"private {GetArgumentPropertyTypeName(model)} {model.PropertyName} = new();";
+    private string GenerateArgumentPropertyCode(PropertyGeneratingModel model)
+    {
+        // int? a = new();      // 0，HasValue 为 true
+        // int? b = new int?(); // null，HasValue 为 false
+        // 因此，避免使用前者。
+        var initializer = model.Type.AsCommandValueKind() is CommandValueKind.Number ? "null" : "new()";
+        return $"private {GetArgumentPropertyTypeName(model)} {model.PropertyName} = {initializer};";
+    }
 
     private string GetArgumentPropertyTypeName(PropertyGeneratingModel model) => model.Type.AsCommandValueKind() switch
     {
         CommandValueKind.Boolean => "global::DotNetCampus.Cli.Compiler.BooleanArgument",
-        CommandValueKind.Number => "global::DotNetCampus.Cli.Compiler.NumberArgument",
+        CommandValueKind.Number => $"{model.Type.GetSymbolInfoAsCommandProperty().GetSimpleName()}?",
         CommandValueKind.Enum => model.Type.GetGeneratedEnumArgumentTypeName(),
         CommandValueKind.String => "global::DotNetCampus.Cli.Compiler.StringArgument",
         CommandValueKind.List => "global::DotNetCampus.Cli.Compiler.StringListArgument",
@@ -375,7 +381,7 @@ return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("
     {
         var assign = model.Type.AsCommandValueKind() switch
         {
-            CommandValueKind.Boolean => $"{model.PropertyName} = {model.PropertyName}.Assign(value);",
+            CommandValueKind.Number => $"global::DotNetCampus.Cli.Compiler.NumberArgument.AssignTo(ref {model.PropertyName}, value);",
             CommandValueKind.List => $"{model.PropertyName} = {model.PropertyName}.Append(value);",
             CommandValueKind.Dictionary => $"{model.PropertyName} = {model.PropertyName}.Append(key, value);",
             _ => $"{model.PropertyName} = {model.PropertyName}.Assign(value);",
@@ -553,10 +559,15 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
 
         return !forDefault
             // 正常传入了命令行参数时的通用赋值。
-            ? $"{model.PropertyName} = {model.PropertyName}.To{toTarget}(){(fallback is "" ? "" : $" ?? {fallback}")},"
+            ? $"{model.PropertyName} = {GenerateReadArgument(model, toTarget)}{(fallback is "" ? "" : $" ?? {fallback}")},"
             // 未传命令行参数时，直接赋回退值。
             : $"{model.PropertyName} = {fallback},";
     }
+
+    private static string GenerateReadArgument(PropertyGeneratingModel model, string toTarget) =>
+        model.Type.AsCommandValueKind() is CommandValueKind.Number
+            ? model.PropertyName
+            : $"{model.PropertyName}.To{toTarget}()";
 
     private string GenerateSetProperty(PropertyGeneratingModel model, int modelIndex)
     {
@@ -569,7 +580,7 @@ throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedExcepti
             _ => "",
         };
         return $$"""
-        if ({{model.PropertyName}}.To{{toTarget}}() is { } {{variablePrefix}}{{modelIndex}})
+        if ({{GenerateReadArgument(model, toTarget)}} is { } {{variablePrefix}}{{modelIndex}})
         {
             result.{{model.PropertyName}} = {{variablePrefix}}{{modelIndex}};
         }
