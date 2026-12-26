@@ -37,36 +37,34 @@ public delegate void AppendValueCallback(ReadOnlySpan<char> key, ReadOnlySpan<ch
 /// <summary>
 /// 向指定索引处的属性赋值。
 /// </summary>
-/// <param name="propertyName">要赋值的属性名称（调试追踪用）。</param>
 /// <param name="propertyIndex">要赋值的属性索引（源生成器生成的索引）。</param>
 /// <param name="key">要赋值的键（对于字典类型的选项有效，其他类型永远为空）。</param>
 /// <param name="value">要赋值的值。</param>
-public delegate void AssignPropertyValueCallback(string propertyName, int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value);
+/// <param name="originalValue">当 <paramref name="value"/> 是完整且未经变换的原始字符串时可直接复用的实例，否则为 <see langword="null"/>。</param>
+public delegate void AssignPropertyValueCallback(int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value, string? originalValue);
 
 /// <summary>
 /// 源生成器匹配属性的匹配结果。
 /// </summary>
-/// <param name="PropertyName">此选项对应的属性名称。</param>
 /// <param name="PropertyIndex">此选项对应的属性索引。</param>
 /// <param name="ValueType">此选项的值类型。</param>
-public readonly record struct OptionValueMatch(string PropertyName, int PropertyIndex, OptionValueType ValueType)
+public readonly record struct OptionValueMatch(int PropertyIndex, OptionValueType ValueType)
 {
     /// <summary>
     /// 获取一个表示未匹配任何选项的匹配结果。
     /// </summary>
-    public static OptionValueMatch NotMatch => new("", -1, OptionValueType.NotExist);
+    public static OptionValueMatch NotMatch => new(-1, OptionValueType.NotExist);
 }
 
 /// <summary>
 /// 源生成器匹配位置参数的匹配结果。
 /// </summary>
-/// <param name="PropertyName">此选项对应的属性名称。</param>
 /// <param name="PropertyIndex">此选项对应的属性索引。</param>
 /// <param name="ValueType">此位置参数的值类型。</param>
-public readonly record struct PositionalArgumentValueMatch(string PropertyName, int PropertyIndex, PositionalArgumentValueType ValueType)
+public readonly record struct PositionalArgumentValueMatch(int PropertyIndex, PositionalArgumentValueType ValueType)
 {
     /// <summary>
     /// 获取一个表示未匹配任何位置参数的匹配结果。
     /// </summary>
-    public static PositionalArgumentValueMatch NotMatch => new("", -1, PositionalArgumentValueType.NotExist);
+    public static PositionalArgumentValueMatch NotMatch => new(-1, PositionalArgumentValueType.NotExist);
 }

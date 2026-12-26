@@ -6,85 +6,35 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace DotNetCampus.CommandLine.Generators.Models;
 
-internal sealed record OptionalArgumentPropertyGeneratingModel : PropertyGeneratingModel
+internal sealed record OptionalArgumentPropertyGeneratingModel : ArgumentPropertyGeneratingModel
 {
     private OptionalArgumentPropertyGeneratingModel(IPropertySymbol propertySymbol) : base(propertySymbol)
     {
     }
 
+    /// <summary>
+    /// 获取开发者定义的短选项名称列表（已去重），按定义顺序返回。
+    /// </summary>
     public required IReadOnlyList<string> ShortNames { get; init; }
 
-    public required IReadOnlyList<string> LongNames { get; init; }
+    /// <summary>
+    /// 获取开发者定义的长选项名称列表，按定义顺序返回。<br/>
+    /// 如果没有定义，则返回 kebab-case 风格的属性名作为默认名称；
+    /// 如果有定义，无论定义了什么，都视其为 kebab-case 风格的名称。
+    /// </summary>
+    public required IReadOnlyList<string> OrdinalLongNames { get; init; }
+
+    /// <summary>
+    /// 获取转换后的 PascalCase 风格长选项名称列表（已去重），按定义顺序返回。<br/>
+    /// 如果没有定义长名称，则直接使用原属性名以保留缩写的大小写。
+    /// </summary>
+    public required IReadOnlyList<string> PascalCaseLongNames { get; init; }
 
     public required bool? CaseSensitive { get; init; }
 
     public required string? ValueName { get; init; }
 
     public required string? Description { get; init; }
-
-    public int PropertyIndex { get; set; } = -1;
-
-    /// <summary>
-    /// 返回开发者定义的长选项名称列表，按定义顺序返回。<br/>
-    /// 如果没有定义，则返回 kebab-case 风格的属性名作为默认名称；
-    /// 如果有定义，无论定义了什么，都视其为 kebab-case 风格的名称。
-    /// </summary>
-    public IReadOnlyList<string> GetOrdinalLongNames()
-    {
-        List<string> list = [];
-        if (LongNames.Count is 0)
-        {
-            list.Add(NamingHelper.MakeKebabCase(PropertyName));
-        }
-        else
-        {
-            foreach (var longName in LongNames)
-            {
-                if (!string.IsNullOrEmpty(longName) && !list.Contains(longName, StringComparer.Ordinal))
-                {
-                    list.Add(longName);
-                }
-            }
-        }
-        return list;
-    }
-
-    public IReadOnlyList<string> GetPascalCaseLongNames()
-    {
-        List<string> list = [];
-        if (LongNames.Count is 0)
-        {
-            list.Add(PropertyName);
-        }
-        else
-        {
-            foreach (var longName in LongNames)
-            {
-                if (!string.IsNullOrEmpty(longName))
-                {
-                    var pascalCase = NamingHelper.MakePascalCase(longName);
-                    if (!list.Contains(pascalCase, StringComparer.Ordinal))
-                    {
-                        list.Add(pascalCase);
-                    }
-                }
-            }
-        }
-        return list;
-    }
-
-    public IReadOnlyList<string> GetShortNames()
-    {
-        List<string> list = [];
-        foreach (var shortName in ShortNames)
-        {
-            if (!string.IsNullOrEmpty(shortName) && !list.Contains(shortName, StringComparer.Ordinal))
-            {
-                list.Add(shortName);
-            }
-        }
-        return list;
-    }
 
     public static OptionalArgumentPropertyGeneratingModel? TryParse(IPropertySymbol propertySymbol)
     {
@@ -182,7 +132,11 @@ internal sealed record OptionalArgumentPropertyGeneratingModel : PropertyGenerat
         return new OptionalArgumentPropertyGeneratingModel(propertySymbol)
         {
             ShortNames = shortNames,
-            LongNames = longNames,
+            // 未指定长名称时，PascalCase 策略直接使用原属性名，保留缩写的大小写。
+            OrdinalLongNames = longNames.Count == 0 ? [NamingHelper.MakeKebabCase(propertySymbol.Name)] : longNames,
+            PascalCaseLongNames = longNames.Count == 0
+                ? [propertySymbol.Name]
+                : longNames.Select(NamingHelper.MakePascalCase).Distinct(StringComparer.Ordinal).ToArray(),
             CaseSensitive = caseSensitive is not null && bool.TryParse(caseSensitive, out var result) ? result : null,
             Description = description,
             ValueName = valueName,
@@ -198,7 +152,7 @@ internal static class OptionalArgumentPropertyGeneratingModelExtensions
         var longNames = new HashSet<string>();
         foreach (var model in models)
         {
-            foreach (var shortName in model.GetShortNames())
+            foreach (var shortName in model.ShortNames)
             {
                 if (!shortNames.Add(shortName))
                 {
@@ -206,7 +160,7 @@ internal static class OptionalArgumentPropertyGeneratingModelExtensions
                 }
             }
 
-            foreach (var longName in model.GetOrdinalLongNames())
+            foreach (var longName in model.OrdinalLongNames)
             {
                 if (!longNames.Add(longName))
                 {

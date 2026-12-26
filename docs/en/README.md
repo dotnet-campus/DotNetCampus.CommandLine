@@ -502,375 +502,81 @@ Details:
 
 ## Source Generators, Interceptors & Performance
 
-DotNetCampus.CommandLine leverages source generators and interceptors for major performance gains.
-
-### Example user code
+At compile time, the source generator uses option attributes and property types to generate matching and assignment logic. An [interceptor](https://github.com/dotnet/roslyn/blob/main/docs/features/interceptors.md) routes `commandLine.As<Options>()` directly to the generated factory for `Options`.
 
 ```csharp
-public class BenchmarkOptions41
+public class Options
 {
-    [Option("debug")]
-    public required bool IsDebugMode { get; init; }
-
     [Option('c', "count")]
-    public required int TestCount { get; init; }
+    public required int Count { get; init; }
 
-    [Option('n', "test-name")]
-    public string? TestName { get; set; }
-
-    [Option("test-category")]
-    public string? TestCategory { get; set; }
-
-    [Option('d', "detail-level")]
-    public DetailLevel DetailLevel { get; set; } = DetailLevel.Medium;
-
-    [Value(0, int.MaxValue)]
-    public IReadOnlyList<string> TestItems { get; init; } = null!;
+    [Option("name")]
+    public string? Name { get; init; }
 }
 ```
 
-<details>
-  <summary>Corresponding generated source</summary>
+Consider `-c 20 --name Ada`. The parser maps both `-c` and `--count` to the same property index, then uses that index to select the assignment. This sketch omits error handling and required option checks.
 
 ```csharp
-#nullable enable
-using global::System;
-using global::DotNetCampus.Cli.Compiler;
+int? count = null;
+string? name = null;
 
-namespace DotNetCampus.Cli.Performance.Fakes;
-
-/// <summary>
-/// 辅助 <see cref="global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41"/> 生成命令行选项、子命令或处理函数的创建。
-/// </summary>
-public sealed class BenchmarkOptions41Builder(global::DotNetCampus.Cli.CommandLine commandLine)
+void Assign(int propertyIndex, ReadOnlySpan<char> value, string? originalValue)
 {
-    public static readonly global::DotNetCampus.Cli.Compiler.NamingPolicyNameGroup CommandNameGroup = default;
-
-    public static global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 CreateInstance(global::DotNetCampus.Cli.CommandLine commandLine)
+    switch (propertyIndex)
     {
-        return new DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41Builder(commandLine).Build();
-    }
-
-    private global::DotNetCampus.Cli.Compiler.BooleanArgument IsDebugMode = new();
-
-    private global::DotNetCampus.Cli.Compiler.NumberArgument TestCount = new();
-
-    private global::DotNetCampus.Cli.Compiler.StringArgument TestName = new();
-
-    private global::DotNetCampus.Cli.Compiler.StringArgument TestCategory = new();
-
-    private __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__ DetailLevel = new();
-
-    private global::DotNetCampus.Cli.Compiler.StringListArgument TestItems = new();
-
-    public global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 Build()
-    {
-        if (commandLine.RawArguments.Count is 0)
-        {
-            return BuildDefault();
-        }
-
-        var parser = new global::DotNetCampus.Cli.Utils.Parsers.CommandLineParser(commandLine, "BenchmarkOptions41", 0)
-        {
-            MatchLongOption = MatchLongOption,
-            MatchShortOption = MatchShortOption,
-            MatchPositionalArguments = MatchPositionalArguments,
-            AssignPropertyValue = AssignPropertyValue,
-        };
-        parser.Parse().WithFallback(commandLine);
-        return BuildCore(commandLine);
-    }
-
-    private global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchLongOption(ReadOnlySpan<char> longOption, bool defaultCaseSensitive, global::DotNetCampus.Cli.CommandNamingPolicy namingPolicy)
-    {
-        // 1. 先匹配 kebab-case 命名法（原样字符串）
-        if (namingPolicy.SupportsOrdinal())
-        {
-            // 1.1 先快速原字符匹配一遍（能应对规范命令行大小写，并优化 DotNet / GNU 风格的性能）。
-            switch (longOption)
-            {
-                case "debug":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(IsDebugMode), 0, global::DotNetCampus.Cli.Compiler.OptionValueType.Boolean);
-                case "count":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-                case "test-name":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-                case "test-category":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCategory), 3, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-                case "detail-level":
-                    return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-
-            // 1.2 再按指定大小写匹配一遍（能应对不规范命令行大小写）。
-            var defaultComparison = defaultCaseSensitive
-                ? global::System.StringComparison.Ordinal
-                : global::System.StringComparison.OrdinalIgnoreCase;
-            if (longOption.Equals("debug".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(IsDebugMode), 0, global::DotNetCampus.Cli.Compiler.OptionValueType.Boolean);
-            }
-            if (longOption.Equals("count".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("test-name".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("test-category".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCategory), 3, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("detail-level".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-        }
-
-        // 2. 再匹配其他命名法（能应对所有不规范命令行大小写，并支持所有风格）。
-        if (namingPolicy.SupportsPascalCase())
-        {
-            var defaultComparison = defaultCaseSensitive
-                ? global::System.StringComparison.Ordinal
-                : global::System.StringComparison.OrdinalIgnoreCase;
-            if (longOption.Equals("Debug".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(IsDebugMode), 0, global::DotNetCampus.Cli.Compiler.OptionValueType.Boolean);
-            }
-            if (longOption.Equals("Count".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("TestName".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("TestCategory".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCategory), 3, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-            if (longOption.Equals("DetailLevel".AsSpan(), defaultComparison))
-            {
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            }
-        }
-
-        return global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch.NotMatch;
-    }
-
-    private global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch MatchShortOption(ReadOnlySpan<char> shortOption, bool defaultCaseSensitive)
-    {
-        // 1. 先快速原字符匹配一遍（能应对规范命令行大小写，并优化 DotNet / GNU 风格的性能）。
-        switch (shortOption)
-        {
-            // 属性 IsDebugMode 没有短名称，无需匹配。
-            case "c":
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            case "n":
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-            // 属性 TestCategory 没有短名称，无需匹配。
-            case "d":
-                return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-        }
-
-        var defaultComparison = defaultCaseSensitive
-            ? global::System.StringComparison.Ordinal
-            : global::System.StringComparison.OrdinalIgnoreCase;
-
-        // 2. 再按指定大小写指定命名法匹配一遍（能应对不规范命令行大小写）。
-        // 属性 IsDebugMode 没有短名称，无需匹配。
-        if (shortOption.Equals("c".AsSpan(), defaultComparison))
-        {
-            return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestCount), 1, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-        }
-        if (shortOption.Equals("n".AsSpan(), defaultComparison))
-        {
-            return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(TestName), 2, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-        }
-        // 属性 TestCategory 没有短名称，无需匹配。
-        if (shortOption.Equals("d".AsSpan(), defaultComparison))
-        {
-            return new global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch(nameof(DetailLevel), 4, global::DotNetCampus.Cli.Compiler.OptionValueType.Normal);
-        }
-
-        return global::DotNetCampus.Cli.Utils.Parsers.OptionValueMatch.NotMatch;
-    }
-
-    private global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch MatchPositionalArguments(ReadOnlySpan<char> value, int argumentIndex)
-    {
-        // 属性 TestItems 覆盖了所有位置参数，直接匹配。
-        return new global::DotNetCampus.Cli.Utils.Parsers.PositionalArgumentValueMatch("TestItems", 5, global::DotNetCampus.Cli.Compiler.PositionalArgumentValueType.Normal);
-    }
-
-    private void AssignPropertyValue(string propertyName, int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value)
-    {
-        switch (propertyIndex)
-        {
-            case 0:
-                IsDebugMode = IsDebugMode.Assign(value);
-                break;
-            case 1:
-                TestCount = TestCount.Assign(value);
-                break;
-            case 2:
-                TestName = TestName.Assign(value);
-                break;
-            case 3:
-                TestCategory = TestCategory.Assign(value);
-                break;
-            case 4:
-                DetailLevel = DetailLevel.Assign(value);
-                break;
-            case 5:
-                TestItems = TestItems.Append(value);
-                break;
-        }
-    }
-
-    private global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 BuildCore(global::DotNetCampus.Cli.CommandLine commandLine)
-    {
-        var result = new global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41
-        {
-            // 1. There is no [RawArguments] property to be initialized.
-
-            // 2. [Option]
-            IsDebugMode = IsDebugMode.ToBoolean() ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'debug'. Command line: {commandLine}", "IsDebugMode"),
-            TestCount = TestCount.ToInt32() ?? throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain a required option 'count'. Command line: {commandLine}", "TestCount"),
-
-            // 3. [Value]
-            TestItems = TestItems.ToList() ?? [],
-        };
-
-        // 1. There is no [RawArguments] property to be assigned.
-
-        // 2. [Option]
-        if (TestName.ToString() is { } o0)
-        {
-            result.TestName = o0;
-        }
-        if (TestCategory.ToString() is { } o1)
-        {
-            result.TestCategory = o1;
-        }
-        if (DetailLevel.ToEnum() is { } o2)
-        {
-            result.DetailLevel = o2;
-        }
-
-        // 3. There is no [Value] property to be assigned.
-
-        return result;
-    }
-
-    private global::DotNetCampus.Cli.Performance.Fakes.BenchmarkOptions41 BuildDefault()
-    {
-        throw new global::DotNetCampus.Cli.Exceptions.RequiredPropertyNotAssignedException($"The command line arguments doesn't contain any required option or positional argument. Command line: {commandLine}", null!);
-    }
-
-    /// <summary>
-    /// Provides parsing and assignment for the enum type <see cref="global::DotNetCampus.Cli.Performance.Fakes.DetailLevel"/>.
-    /// </summary>
-    private readonly record struct __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__
-    {
-        /// <summary>
-        /// Indicates whether to ignore exceptions when parsing fails.
-        /// </summary>
-        public bool IgnoreExceptions { get; init; }
-
-        /// <summary>
-        /// Stores the parsed enum value.
-        /// </summary>
-        private global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? Value { get; init; }
-
-        /// <summary>
-        /// Assigns a value when a command line input is parsed.
-        /// </summary>
-        /// <param name="value">The parsed string value.</param>
-        public __GeneratedEnumArgument__DotNetCampus_Cli_Performance_Fakes_DetailLevel__ Assign(ReadOnlySpan<char> value)
-        {
-            Span<char> lowerValue = stackalloc char[value.Length];
-            for (var i = 0; i < value.Length; i++)
-            {
-                lowerValue[i] = char.ToLowerInvariant(value[i]);
-            }
-            global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? newValue = lowerValue switch
-            {
-                "low" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Low,
-                "medium" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.Medium,
-                "high" => global::DotNetCampus.Cli.Performance.Fakes.DetailLevel.High,
-                _ when IgnoreExceptions => null,
-                _ => throw new global::DotNetCampus.Cli.Exceptions.CommandLineParseValueException($"Cannot convert '{value.ToString()}' to enum type 'DotNetCampus.Cli.Performance.Fakes.DetailLevel'."),
-            };
-            return this with { Value = newValue };
-        }
-
-        /// <summary>
-        /// Converts the parsed value to the enum type.
-        /// </summary>
-        public global::DotNetCampus.Cli.Performance.Fakes.DetailLevel? ToEnum() => Value;
+        case 0: // -c, --count
+            if (int.TryParse(value, out var n))
+                count = n;
+            break;
+        case 1: // --name
+            name = originalValue ?? value.ToString();
+            break;
     }
 }
 ```
 
-</details>
+The parser reads the number directly from a `ReadOnlySpan<char>`, so it needs no intermediate string for `20`. In `--name Ada`, the parser can reuse the original argument string if it contains just `Ada`. In `--name=Ada`, it creates a string from the slice after the equals sign.
+
+For an options class with few parameters like this one, the generated factory stores parse state in a local struct and passes it by reference to the generic parser. This saves a heap allocation for the builder.
 
 ## Performance Data
 
 Source generator implementation yields very high parsing performance.
 
-Parsing empty command line arguments:
+### JIT
 
-| Method                        |         Mean |      Error |     StdDev |   Gen0 | Allocated |
-| ----------------------------- | -----------: | ---------: | ---------: | -----: | --------: |
-| 'parse [] -v=4.1 -p=flexible' |     27.25 ns |   0.485 ns |   0.454 ns | 0.0143 |     240 B |
-| 'parse [] -v=4.1 -p=dotnet'   |     27.35 ns |   0.471 ns |   0.440 ns | 0.0143 |     240 B |
-| 'parse [] -v=4.0 -p=flexible' |     97.16 ns |   0.708 ns |   0.628 ns | 0.0134 |     224 B |
-| 'parse [] -v=4.0 -p=dotnet'   |     95.90 ns |   0.889 ns |   0.742 ns | 0.0134 |     224 B |
-| 'parse [] -v=3.x -p=parser'   |     49.73 ns |   0.931 ns |   0.870 ns | 0.0239 |     400 B |
-| 'parse [] -v=3.x -p=runtime'  | 19,304.17 ns | 194.337 ns | 162.280 ns | 0.4272 |    7265 B |
+| Library / version         |       Empty |     Integer |        Mixed | Mixed allocation |
+| ------------------------- | ----------: | ----------: | -----------: | ---------------: |
+| 3.3.1 (reflection)        | 10,107.3 ns |  5,303.5 ns |   5,533.4 ns |          4,384 B |
+| 3.3.1 (handwritten)       |     28.0 ns |    115.3 ns |     202.6 ns |          1,120 B |
+| 4.0.1-alpha.1             |     15.5 ns |    151.4 ns |     273.6 ns |          1,464 B |
+| 4.2.1                     |      9.8 ns |     76.2 ns |     132.8 ns |            224 B |
+| **4.3**                   |  **7.4 ns** | **62.1 ns** | **112.1 ns** |        **120 B** |
+| ConsoleAppFramework 5.8.1 |      8.4 ns |     16.9 ns |      20.7 ns |              0 B |
+| CommandLineParser 2.9.1   | 17,653.5 ns |  7,242.4 ns |   8,919.2 ns |         29,297 B |
+| System.CommandLine 3.0.1  |    397.3 ns |    679.9 ns |     949.8 ns |          3,672 B |
 
-Parsing GNU style command line arguments:
+### NativeAOT
 
-```bash
-test DotNetCampus.CommandLine.Performance.dll DotNetCampus.CommandLine.Sample.dll DotNetCampus.CommandLine.Test.dll -c 20 --test-name BenchmarkTest --detail-level High --debug
-```
-
-| Method                           | Runtime       |         Mean |       Error |      StdDev |   Gen0 | Allocated |
-| -------------------------------- | ------------- | -----------: | ----------: | ----------: | -----: | --------: |
-| 'parse [GNU] -v=4.1 -p=flexible' | .NET 10.0     |     355.9 ns |     4.89 ns |     4.58 ns | 0.0548 |     920 B |
-| 'parse [GNU] -v=4.1 -p=gnu'      | .NET 10.0     |     339.7 ns |     6.81 ns |     7.57 ns | 0.0548 |     920 B |
-| 'parse [GNU] -v=4.0 -p=flexible' | .NET 10.0     |     945.9 ns |    14.87 ns |    13.19 ns | 0.1583 |    2656 B |
-| 'parse [GNU] -v=4.0 -p=gnu'      | .NET 10.0     |     882.1 ns |    11.30 ns |    10.57 ns | 0.1631 |    2736 B |
-| 'parse [GNU] -v=3.x -p=parser'   | .NET 10.0     |     495.7 ns |     9.26 ns |     9.09 ns | 0.1040 |    1752 B |
-| 'parse [GNU] -v=3.x -p=runtime'  | .NET 10.0     |  18,025.5 ns |   194.73 ns |   162.61 ns | 0.4883 |    8730 B |
-| 'NuGet: ConsoleAppFramework'     | .NET 10.0     |     134.1 ns |     2.70 ns |     2.65 ns | 0.0215 |     360 B |
-| 'NuGet: CommandLineParser'       | .NET 10.0     | 177,520.8 ns | 2,225.66 ns | 1,737.65 ns | 3.9063 |   68895 B |
-| 'NuGet: System.CommandLine'      | .NET 10.0     |  66,581.6 ns | 1,323.17 ns | 3,245.76 ns | 1.0986 |   18505 B |
-| 'parse [GNU] -v=4.1 -p=flexible' | NativeAOT 9.0 |     624.3 ns |     7.06 ns |     6.60 ns | 0.0505 |     856 B |
-| 'parse [GNU] -v=4.1 -p=gnu'      | NativeAOT 9.0 |     600.3 ns |     6.72 ns |     6.28 ns | 0.0505 |     856 B |
-| 'parse [GNU] -v=4.0 -p=flexible' | NativeAOT 9.0 |   1,395.6 ns |    20.43 ns |    19.11 ns | 0.1507 |    2529 B |
-| 'parse [GNU] -v=4.0 -p=gnu'      | NativeAOT 9.0 |   1,438.1 ns |    19.84 ns |    18.55 ns | 0.1545 |    2609 B |
-| 'parse [GNU] -v=3.x -p=parser'   | NativeAOT 9.0 |     720.8 ns |     7.47 ns |     6.99 ns | 0.1030 |    1737 B |
-| 'parse [GNU] -v=3.x -p=runtime'  | NativeAOT 9.0 |           NA |          NA |          NA |     NA |        NA |
-| 'NuGet: ConsoleAppFramework'     | NativeAOT 9.0 |     195.3 ns |     3.76 ns |     3.69 ns | 0.0234 |     392 B |
-| 'NuGet: CommandLineParser'       | NativeAOT 9.0 |           NA |          NA |          NA |     NA |        NA |
-| 'NuGet: System.CommandLine'      | NativeAOT 9.0 |           NA |          NA |          NA |     NA |        NA |
+| Library / version         |       Empty |      Integer |        Mixed | Mixed allocation |
+| ------------------------- | ----------: | -----------: | -----------: | ---------------: |
+| 3.3.1 (handwritten)       |     35.8 ns |     148.1 ns |     237.3 ns |          1,104 B |
+| 4.0.1-alpha.1             |     28.9 ns |     199.2 ns |     349.4 ns |          1,384 B |
+| 4.2.1                     |     28.0 ns |     123.7 ns |     197.2 ns |            224 B |
+| **4.3**                   | **25.9 ns** | **102.1 ns** | **157.7 ns** |        **120 B** |
+| ConsoleAppFramework 5.8.1 |      9.4 ns |      17.0 ns |      18.1 ns |              0 B |
+| System.CommandLine 3.0.1  |    580.8 ns |     888.9 ns |   1,180.8 ns |          3,672 B |
 
 Notes:
 
-1. `parse` means calling `CommandLine.Parse`
-2. `handle` means calling `CommandLine.AddHandler`
-3. Brackets `[Xxx]` show the style of passed arguments
-4. `--flexible`, `--gnu` etc. indicate parser style used (matching improves efficiency)
-5. `-v=3.x -p=parser` shows old manually-written parsers (best performance but limited syntax support)
-6. `-v=3.x -p=runtime` shows old reflection-based runtime parser
-7. `-v=4.0` vs `-v=4.1` illustrate performance evolution
-8. `NuGet: ...` rows show performance of other libraries
-9. `parse [URL]` rows (omitted above) indicate URL protocol parsing performance
+1. Inputs are an empty array `[]`, `--count 123456`, and `--count 42 --name Ada --debug`. Each call checks the parsed integer, string, and boolean values (including defaults when omitted).
+2. `3.3.1 (reflection)` shows the old reflection-based runtime parser; `3.3.1 (handwritten)` shows the old manually-written parser (faster, but limited syntax support). `4.0.1-alpha.1`, `4.2.1`, and `4.3` illustrate the evolution of the source-generator implementation using default parser settings (compared with 4.2.1, 4.3 reduces mixed-input time by 15.6% on JIT / 20.0% on NativeAOT and cuts allocation by 46.4%).
+3. `ConsoleAppFramework`, `CommandLineParser`, and `System.CommandLine` show other NuGet packages on the same task (API shapes differ: ConsoleAppFramework passes values directly to a handler, while DotNetCampus.CommandLine returns a typed options object).
+4. Measured on Windows x64, Ryzen 9 9950X, .NET 10.0.16, Release. Each value is the median of five fresh processes after warm-up (excluding process startup); the last column is managed bytes allocated on the current thread per mixed call. `3.3.1 (reflection)` and `CommandLineParser` were measured under JIT only. The benchmark harness and raw samples are not included with these results.
 
 Author's perspective (@walterlv):
 
-1. Fastest library observed is [ConsoleAppFramework](https://github.com/Cysharp/ConsoleAppFramework); ours is close and same order of magnitude.
-2. Great thanks to ConsoleAppFramework's pursuit of zero dependencies / allocations / reflection; it motivated the current version (`-v4.1`).
+1. Fastest library observed is [ConsoleAppFramework](https://github.com/Cysharp/ConsoleAppFramework); ours is close and in the same order of magnitude.
+2. Great thanks to [ConsoleAppFramework](https://github.com/Cysharp/ConsoleAppFramework)'s pursuit of zero dependencies / allocations / reflection; it motivated the continuous optimizations since 4.1 (up to 4.3).
 3. ConsoleAppFramework targets extreme performance (sacrificing some syntax breadth). Our goal: full-featured plus high performance—so we sit in the same tier but can't surpass it. Choose based on audience and requirements.
-

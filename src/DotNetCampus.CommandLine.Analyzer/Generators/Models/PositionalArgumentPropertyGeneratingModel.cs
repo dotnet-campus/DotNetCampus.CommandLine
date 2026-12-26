@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 
 namespace DotNetCampus.CommandLine.Generators.Models;
 
-internal sealed record PositionalArgumentPropertyGeneratingModel : PropertyGeneratingModel
+internal sealed record PositionalArgumentPropertyGeneratingModel : ArgumentPropertyGeneratingModel
 {
     private PositionalArgumentPropertyGeneratingModel(IPropertySymbol propertySymbol) : base(propertySymbol)
     {
@@ -15,8 +15,6 @@ internal sealed record PositionalArgumentPropertyGeneratingModel : PropertyGener
     public required int Length { get; init; }
 
     public required string? Description { get; init; }
-
-    public int PropertyIndex { get; set; } = -1;
 
     public static PositionalArgumentPropertyGeneratingModel? TryParse(IPropertySymbol propertySymbol)
     {

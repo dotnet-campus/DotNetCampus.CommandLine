@@ -34,6 +34,25 @@ internal record CommandObjectGeneratingModel
 
     public required IReadOnlyList<PositionalArgumentPropertyGeneratingModel> PositionalArgumentProperties { get; init; }
 
+    public int TotalArgumentPropertyCount => OptionProperties.Count + PositionalArgumentProperties.Count;
+
+    public bool HasArgumentProperties => TotalArgumentPropertyCount > 0;
+
+    /// <summary>
+    /// 按字段声明与赋值顺序枚举所有去重后的参数属性（先选项属性，再不含同名选项的位置参数属性）。
+    /// </summary>
+    public IEnumerable<ArgumentPropertyGeneratingModel> EnumerateDistinctArgumentProperties()
+    {
+        foreach (var option in OptionProperties)
+        {
+            yield return option;
+        }
+        foreach (var positional in EnumeratePositionalArgumentExcludingSameNameOptions())
+        {
+            yield return positional;
+        }
+    }
+
     public string GetBuilderTypeName()
     {
         return GetBuilderTypeName(CommandObjectType);

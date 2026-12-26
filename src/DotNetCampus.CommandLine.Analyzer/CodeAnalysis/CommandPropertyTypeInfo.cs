@@ -24,12 +24,6 @@ internal record CommandPropertyTypeInfo
     public string GetSimpleName() => TypeSymbol.ToDisplayString(SimpleNameFormat);
 
     /// <summary>
-    /// 获取类型的简单名称，仅包含名称本身，不包含命名空间、泛型参数、可空标记等信息，尽可能使用类型名称而不是关键字。
-    /// </summary>
-    /// <returns></returns>
-    public string GetSimpleDeclarationName() => TypeSymbol.ToDisplayString(SimpleDeclarationNameFormat);
-
-    /// <summary>
     /// 获取当前类型是否可以从数组或列表赋值。
     /// </summary>
     /// <returns>如果可以从数组或列表赋值，则返回 <see langword="true"/>；否则返回 <see langword="false"/>。</returns>
@@ -72,23 +66,17 @@ internal record CommandPropertyTypeInfo
 
         return Kind switch
         {
-            CommandValueKind.Boolean => TypeSymbol.ToDisplayString(SimpleDeclarationNameFormat),
-            CommandValueKind.Number => TypeSymbol.ToDisplayString(SimpleDeclarationNameFormat),
-            CommandValueKind.Enum => "Enum",
-            CommandValueKind.String => TypeSymbol.ToDisplayString(SimpleDeclarationNameFormat),
             CommandValueKind.List => AllowedListTypeNames.TryGetValue(GetSimpleName(), out var list)
                 ? list
                 : "List",
             CommandValueKind.Dictionary => AllowedDictionaryTypeNames.TryGetValue(GetSimpleName(), out var dict)
                 ? dict
                 : "Dictionary",
-            _ => "Unknown",
+            CommandValueKind.Unknown => "Unknown",
+            _ => GetSimpleName(),
         };
     }
 
-    /// <summary>
-    /// 允许的单泛型类型名称。
-    /// </summary>
     /// <summary>
     /// 允许的单泛型类型名称。
     /// </summary>
@@ -144,13 +132,6 @@ internal record CommandPropertyTypeInfo
         genericsOptions: SymbolDisplayGenericsOptions.None,
         kindOptions: SymbolDisplayKindOptions.None,
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes
-    );
-
-    private static readonly SymbolDisplayFormat SimpleDeclarationNameFormat = new SymbolDisplayFormat(
-        globalNamespaceStyle: SymbolDisplayGlobalNamespaceStyle.Omitted,
-        typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameOnly,
-        genericsOptions: SymbolDisplayGenericsOptions.None,
-        kindOptions: SymbolDisplayKindOptions.None
     );
 
     /// <summary>

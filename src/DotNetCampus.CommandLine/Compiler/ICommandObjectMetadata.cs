@@ -69,9 +69,9 @@ public interface ICommandObjectBuilder
     /// <summary>
     /// 为指定的属性赋值。
     /// </summary>
-    /// <param name="propertyName">属性名，仅用于调试和日志记录。</param>
     /// <param name="propertyIndex">属性索引，源生成器应该根据此索引快速定位到对应的属性。</param>
     /// <param name="key">如果选项是字典类型的，则为字典的键，否则为空。</param>
     /// <param name="value">要赋予属性的值；如果属性是布尔类型且选项没有显式提供值，则此值为空；如果选项是字典类型的，则为字典的值。</param>
-    void AssignPropertyValue(string propertyName, int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value);
+    /// <param name="originalValue">当 <paramref name="value"/> 是完整且未经变换的原始字符串时可直接复用的实例，否则为 <see langword="null"/>。</param>
+    void AssignPropertyValue(int propertyIndex, ReadOnlySpan<char> key, ReadOnlySpan<char> value, string? originalValue = null);
 }
