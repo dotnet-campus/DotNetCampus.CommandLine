@@ -573,7 +573,7 @@ Notes:
 1. Inputs are an empty array `[]`, `--count 123456`, and `--count 42 --name Ada --debug`. Each call checks the parsed integer, string, and boolean values (including defaults when omitted).
 2. `3.3.1 (reflection)` shows the old reflection-based runtime parser; `3.3.1 (handwritten)` shows the old manually-written parser (faster, but limited syntax support). `4.0.1-alpha.1`, `4.2.1`, and `4.3` illustrate the evolution of the source-generator implementation using default parser settings (compared with 4.2.1, 4.3 reduces mixed-input time by 15.6% on JIT / 20.0% on NativeAOT and cuts allocation by 46.4%).
 3. `ConsoleAppFramework`, `CommandLineParser`, and `System.CommandLine` show other NuGet packages on the same task (API shapes differ: ConsoleAppFramework passes values directly to a handler, while DotNetCampus.CommandLine returns a typed options object).
-4. Measured on Windows x64, Ryzen 9 9950X, .NET 10.0.16, Release. Each value is the median of five fresh processes after warm-up (excluding process startup); the last column is managed bytes allocated on the current thread per mixed call. `3.3.1 (reflection)` and `CommandLineParser` were measured under JIT only. [Reproduce the measurements and inspect the raw samples](../../tests/ReadmeBench/Methodology.md).
+4. Measured on Windows x64, Ryzen 9 9950X, .NET 10.0.16, Release. Each value is the median of five fresh processes after warm-up (excluding process startup); the last column is managed bytes allocated on the current thread per mixed call. `3.3.1 (reflection)` and `CommandLineParser` were measured under JIT only. The benchmark harness and raw samples are not included with these results.
 
 Author's perspective (@walterlv):
 

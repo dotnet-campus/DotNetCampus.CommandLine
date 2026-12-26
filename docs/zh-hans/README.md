@@ -582,7 +582,7 @@ void Assign(int propertyIndex, ReadOnlySpan<char> value, string? originalValue)
 1. `3.3.1（反射）` 表示旧版本使用默认反射解析器时的性能，`3.3.1（手写）` 表示旧版本手工编写解析器并传入时的性能（旧版本支持的命令行规范较少，很多合法的命令写法并不支持）
 1. `4.0.1-alpha.1`、`4.2.1` 和 `4.3` 展示了 4.x 源生成器版本的性能演进（均为默认解析设置）。相比 4.2.1，4.3 在混合参数下的解析耗时在 JIT 下减少了 15.6%、在 NativeAOT 下减少了 20.0%，托管内存分配减少了 46.4%
 1. `ConsoleAppFramework`、`CommandLineParser` 和 `System.CommandLine` 表示使用对应 NuGet 包完成相同任务时的性能（各库交付结果的方式不同，如 `ConsoleAppFramework` 直接将参数传给方法，而 `DotNetCampus.CommandLine` 返回选项对象）
-1. 测试环境为 Windows x64、Ryzen 9 9950X、.NET 10.0.16、Release；每项耗时为 5 个独立进程预热后单次调用的中位数（不含进程启动），最后一列为解析一次混合参数时当前线程的托管分配；`3.3.1（反射）` 和 `CommandLineParser` 仅测了 JIT。[复现测试并查看原始数据](../../tests/ReadmeBench/Methodology.md)
+1. 测试环境为 Windows x64、Ryzen 9 9950X、.NET 10.0.16、Release；每项耗时为 5 个独立进程预热后单次调用的中位数（不含进程启动），最后一列为解析一次混合参数时当前线程的托管分配；`3.3.1（反射）` 和 `CommandLineParser` 仅测了 JIT。本文仅提供汇总结果，未附测试工程和原始数据。
 
 库作者 @walterlv 的感受：
 
