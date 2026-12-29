@@ -203,6 +203,20 @@ public class HelpOutputTests
         Assert.IsTrue(helpText.Contains("--name"), $"Help text should contain '--name'. Actual: {helpText}");
     }
 
+    [TestMethod]
+    public void HelpMetadata_PreservesSpecialCharacters()
+    {
+        // Arrange
+        ICommandObjectMetadata metadata = new HelpOutputTests_OptionsWithDescriptionBuilder.Metadata();
+
+        // Act
+        var help = metadata.GetHelp();
+
+        // Assert
+        Assert.IsNotNull(help);
+        Assert.AreEqual(OutputDescription, help.Options[0].Description);
+    }
+
     #region Test Types
 
     public record DefaultOptions
@@ -218,9 +232,11 @@ public class HelpOutputTests
         public bool Verbose { get; set; }
     }
 
+    private const string OutputDescription = "The output path\r\nExample: \"C:\\output\"\n";
+
     public record OptionsWithDescription
     {
-        [Option('o', "output", Description = "The output path")]
+        [Option('o', "output", Description = OutputDescription)]
         public string? Output { get; set; }
     }
 

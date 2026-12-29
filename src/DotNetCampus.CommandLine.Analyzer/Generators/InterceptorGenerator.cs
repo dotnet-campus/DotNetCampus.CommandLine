@@ -265,7 +265,7 @@ public class InterceptorGenerator : IIncrementalGenerator
                 .AddRawStatement(GenerateComment(model))
                 .AddRawStatements($$"""""
                     var context = new global::DotNetCampus.Cli.Compiler.CommandRunningContext { CommandLine = commandLine };
-                    var instance = new {{model.GetGlobalBuilderTypeName()}}().Build(context);
+                    var instance = {{model.GetGlobalBuilderTypeName()}}.__Create(context);
                     {{(
                         model.UseFullStackParser
                             ? $"""
